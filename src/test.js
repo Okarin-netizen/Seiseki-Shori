@@ -3,7 +3,7 @@ const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
 const core = fs.readFileSync(__dirname + '/core.js', 'utf8');
-const C = new Function(core + ';return {defaultSettings,findHeaderRow,reasonsOf,evaluatePeriod,periodList,parseScore,evaluate,parseTable,decodeBytes,matchRoster,transferBlocks,csvCell,needsCheck};')();
+const C = new Function(core + ';return {defaultSettings,findHeaderRow,reasonsOf,evaluatePeriod,periodList,parseScore,evaluate,parseTable,decodeBytes,matchRoster,transferBlocks,splitClass,classLabel,makeSid,noFromSid,csvCell,needsCheck};')();
 
 // 計算
 const items = [['a', 'v1', 100], ['b', 'v2', 100], ['c', 'v3', 100]].map(([id, vp, max]) => ({ id, vp, max, weight: 1 }));
@@ -84,6 +84,19 @@ assert.strictEqual(C.evaluatePeriod(stu(byTerm(90, 90, 90)), ti, PP, 'year').vp.
 assert.strictEqual(C.findHeaderRow([['2年 生徒名簿', '', ''], [''], ['学年', '組', '出席番号', '氏名']]), 2);
 assert.strictEqual(C.findHeaderRow([['1', '見本']]), -1);
 assert.strictEqual(C.periodList(Object.assign(C.defaultSettings(), { terms: 2 })).length, 4);
+const label = (g, k, multi) => C.classLabel(C.splitClass(g, k), multi);
+assert.strictEqual(label('2', '１'), '1組');
+assert.strictEqual(label('', '2年3組'), '3組');
+assert.strictEqual(label('2', '1', true), '2年1組');
+assert.strictEqual(label('特別支援', '知的'), '特別支援知的');
+assert.strictEqual(C.decodeBytes(new Uint8Array([0xff, 0xfe, 0x6a, 0x75])), '番');
+assert.strictEqual(C.needsCheck({ moved: true, flag: true }, { hold: true }, { marks: ['未入力あり'] }), false);
+assert.deepStrictEqual(C.transferBlocks([{}, { moved: true }]).map(b => b.skip || b.list.length), [1, true]);
+assert.strictEqual(C.makeSid('2', '1組', '５'), '2105');
+assert.strictEqual(C.makeSid('2', '1', '5', true), '20105');
+assert.strictEqual(C.makeSid('特別支援', '知的', '1'), '');
+assert.strictEqual(C.noFromSid('2105', '2', '1'), '5');
+assert.strictEqual(C.noFromSid('2105', '2', '2'), '');
 console.log('計算のテスト OK');
 
 (async () => {
@@ -280,11 +293,64 @@ console.log('計算のテスト OK');
   fs.writeFileSync(path.join(tmp, 'sjis.csv'), Buffer.from([0x94,0xd4,0x8d,0x86,0x2c,0x8e,0x81,0x96,0xbc,0x0a,0x31,0x2c,0x82,0xa0,0x0a]));
   await page.click('[data-tab=roster]'); await page.setInputFiles('#rosterFile', path.join(tmp, 'sjis.csv')); await page.waitForTimeout(200);
   assert((await page.textContent('#main')).includes('番号'));
+  // 名簿: ひな形、Excel の読み込み、足す・直す・移す・転出・消す・保存
+  await page.click('[data-act=impCancel]');
+  await page.click('[data-act=wipe]');
+  let got = page.waitForEvent('download'); await page.click('[data-act=template]');
+  const tpl = path.join(tmp, 'tpl.xlsx'); await (await got).saveAs(tpl);
+  await page.setInputFiles('#rosterFile', tpl); await page.waitForTimeout(300);
+  assert((await page.textContent('#main')).includes('取り込む列を選ぶ'));
+  const filled = await page.evaluate(async () => {
+    const cell = (v, i, n) => `<c r="${'ABCD'[i]}${n}" t="inlineStr"><is><t>${v}</t></is></c>`;
+    const rows = [['学年', '組', '番号', '氏名'], ['2', '1', '1', '見本 一郎'], ['2', '1', '3', '見本 三郎'], ['2', '2', '1', '見本 四郎'], ['特別支援', '知的', '1', '見本 五郎']];
+    const xml = `<worksheet><sheetData>${rows.map((r, n) => `<row r="${n + 1}">${r.map((v, i) => cell(v, i, n + 1)).join('')}</row>`).join('')}</sheetData></worksheet>`;
+    return Array.from(new Uint8Array(await zipStore([['xl/worksheets/sheet1.xml', xml]]).arrayBuffer()));
+  });
+  const xlsx = path.join(tmp, 'ros.xlsx'); fs.writeFileSync(xlsx, Buffer.from(filled));
+  const classes = () => page.evaluate(() => data.classes.map(c => [c.name, c.students.map(s => s.no + s.name + (s.moved ? '(転出)' : ''))]));
+  const load = async () => { await page.setInputFiles('#rosterFile', xlsx); await page.waitForTimeout(300); await page.click('[data-act=impRun]'); };
+  await load();
+  assert.deepStrictEqual(await classes(), [['1組', ['1見本 一郎', '3見本 三郎']], ['2組', ['1見本 四郎']], ['特別支援知的', ['1見本 五郎']]]);
+  const sids = () => page.evaluate(() => data.classes.flatMap(c => c.students.map(s => s.sid)));
+  assert.deepStrictEqual(await sids(), ['2101', '2103', '2201', '']);
+  await page.selectOption('#classSel', { label: '1組' });
+  await page.fill('#addNo', '２'); await page.fill('#addName', '見本 二郎'); await page.click('[data-act=stAdd]');
+  assert.deepStrictEqual((await classes())[0][1], ['1見本 一郎', '2見本 二郎', '3見本 三郎']);
+  await page.selectOption('#classSel', { label: '特別支援知的' });
+  await page.click('[data-act=stEdit]'); await page.fill('#edClass', '1'); await page.fill('#edNo', '4'); await page.click('[data-act=stSave]');
+  await load(); // 同じ名簿を入れ直しても、移した生徒は移した先のまま。足した生徒は名簿にないので確認が出る
+  assert((await page.textContent('#main')).includes('消えてよい'));
+  assert(!(await page.textContent('#main')).includes('見本 五郎、'));
+  await page.check('#impOk'); await page.click('[data-act=impRun]');
+  assert.deepStrictEqual((await classes())[0][1], ['1見本 一郎', '3見本 三郎', '4見本 五郎']);
+  assert.strictEqual((await classes()).length, 2);
+  await page.selectOption('#classSel', { label: '1組' });
+  await page.locator('[data-act=flagSel][data-key=moved]').nth(1).check(); await page.waitForTimeout(100);
+  await page.click('[data-tab=result]');
+  assert((await page.locator('#main section[data-class]').textContent()).includes('(転出)'));
+  await page.click('[data-tab=roster]');
+  got = page.waitForEvent('download'); await page.click('[data-act=rosterSave]');
+  const meibo = path.join(tmp, 'meibo.csv'); await (await got).saveAs(meibo);
+  assert(fs.readFileSync(meibo, 'utf8').includes('2103,1組,3,見本 三郎,転出'));
+  await page.locator('[data-act=stDel]').nth(2).click();
+  assert.deepStrictEqual((await classes())[0][1], ['1見本 一郎', '3見本 三郎(転出)']);
+  await page.screenshot({ path: path.join(tmp, 'roster.png') });
+  console.log('名簿の画面の写真:', path.join(tmp, 'roster.png'));
+  // 保存した名簿を入れ直すと学籍番号が残る。出席番号の列がない名簿は学籍番号から番号を出す
+  await page.setInputFiles('#rosterFile', meibo); await page.waitForTimeout(300); await page.check('#impOk').catch(() => {}); await page.click('[data-act=impRun]');
+  assert((await sids()).includes('2103'));
+  await page.click('[data-act=wipe]');
+  await page.fill('#paste', '学籍番号\t氏名\t所属学級\n2105\t見本 六郎\t2年1組'); await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]');
+  assert.deepStrictEqual(await classes(), [['1組', ['5見本 六郎']]]); assert.deepStrictEqual(await sids(), ['2105']);
+  // 保存した名簿を空の状態に入れても、転出の印と学籍番号が残る
+  await page.click('[data-act=wipe]');
+  await page.setInputFiles('#rosterFile', meibo); await page.waitForTimeout(300); await page.click('[data-act=impRun]');
+  assert((await classes()).flatMap(c => c[1]).includes('3見本 三郎(転出)')); assert((await sids()).includes('2103'));
   assert.deepStrictEqual(errors, []);
   console.log('画面のテスト OK');
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });
 const html = fs.readFileSync(index, 'utf8');
 const vers = [...html.matchAll(/ver (\d+\.\d+\.\d+)/g)].map(m => m[1]);
-assert.deepStrictEqual(vers.slice(0, 3), ['0.6.0', '0.6.0', '0.6.0']); assert(html.includes('MIT License'));
+assert.deepStrictEqual(vers.slice(0, 3), ['0.8.0', '0.8.0', '0.8.0']); assert(html.includes('MIT License'));
 console.log('版の表記 OK');

@@ -209,6 +209,7 @@ function reasonsOf(student, state, result) {
 }
 
 function needsCheck(student, state, result) {
+  if (student.moved) return false;
   return state.hold || student.skip || student.flag || result.marks.length > 0;
 }
 
@@ -240,6 +241,9 @@ function parseTable(text) {
 }
 
 function decodeBytes(buf) {
+  const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf);
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(buf);
   try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
   catch (e) { return new TextDecoder('shift_jis').decode(buf); }
 }
@@ -262,12 +266,41 @@ function matchRoster(oldList, incoming) {
   return { rows: result, removed: oldList.filter(o => !used.has(o)) };
 }
 
+/* 学年と組の欄から組の名前を作る。grade は学年の列(なければ '')、multi は学年が2つ以上あるとき */
+function splitClass(grade, klass) {
+  let g = String(grade || '').normalize('NFKC').trim().replace(/年$/, '');
+  let k = String(klass || '').normalize('NFKC').trim();
+  const m = k.match(/^(\d+)\s*年\s*(\d+)\s*組?$/);
+  if (m) { g = m[1]; k = m[2]; }
+  return { g, k: k.replace(/^(\d+)\s*組$/, '$1') };
+}
+function classLabel({ g, k }, multi) {
+  if (g && !/^\d+$/.test(g)) return k.includes(g) ? k : g + k; /* 特別支援など、学年が数字でない行 */
+  if (!/^\d+$/.test(k)) return k;
+  return `${multi && g ? `${Number(g)}年` : ''}${Number(k)}組`;
+}
+
+/* 学籍番号は 学年+組+出席番号2けた(2年1組5番 → 2105)。10組以上ある学年は組も2けた。作れないときは '' */
+function makeSid(grade, klass, no, wide) {
+  const g = String(grade || ''), c = String(klass || '').replace(/組$/, ''), n = String(no || '').normalize('NFKC').trim();
+  if (!/^\d$/.test(g) || !/^\d{1,2}$/.test(c) || !/^\d{1,2}$/.test(n) || !Number(n)) return '';
+  return g + (wide ? c.padStart(2, '0') : String(Number(c))) + n.padStart(2, '0');
+}
+/* 学籍番号はあるが出席番号の列がないとき。組と合うものだけ下2けたを出席番号にする(合わなければ '') */
+function noFromSid(sid, grade, klass) {
+  const n = Number(String(sid).slice(-2));
+  return n && [false, true].some(wide => makeSid(grade, klass, n, wide) === sid) ? String(n) : '';
+}
+
+/* 転記の表に入れない生徒(飛ばす・転出) */
+const isOut = student => !!(student.skip || student.moved);
+
 /* 転記を飛ばす生徒の位置で区切る */
 function transferBlocks(students) {
   const out = [];
   let cur = null;
   students.forEach((s, index) => {
-    if (s.skip) { out.push({ skip: true, student: s, index }); cur = null; return; }
+    if (isOut(s)) { out.push({ skip: true, student: s, index }); cur = null; return; }
     if (!cur) { cur = { skip: false, start: index, list: [] }; out.push(cur); }
     cur.list.push(s);
   });
