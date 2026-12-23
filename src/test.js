@@ -3,7 +3,7 @@ const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
 const core = fs.readFileSync(__dirname + '/core.js', 'utf8');
-const C = new Function(core + ';return {defaultSettings,findHeaderRow,reasonsOf,evaluatePeriod,periodList,parseScore,evaluate,parseTable,decodeBytes,matchRoster,transferBlocks,splitClass,classLabel,csvCell,needsCheck};')();
+const C = new Function(core + ';return {defaultSettings,findHeaderRow,reasonsOf,evaluatePeriod,periodList,parseScore,evaluate,parseTable,decodeBytes,matchRoster,transferBlocks,splitClass,classLabel,makeSid,noFromSid,csvCell,needsCheck};')();
 
 // 計算
 const items = [['a', 'v1', 100], ['b', 'v2', 100], ['c', 'v3', 100]].map(([id, vp, max]) => ({ id, vp, max, weight: 1 }));
@@ -92,6 +92,11 @@ assert.strictEqual(label('特別支援', '知的'), '特別支援知的');
 assert.strictEqual(C.decodeBytes(new Uint8Array([0xff, 0xfe, 0x6a, 0x75])), '番');
 assert.strictEqual(C.needsCheck({ moved: true, flag: true }, { hold: true }, { marks: ['未入力あり'] }), false);
 assert.deepStrictEqual(C.transferBlocks([{}, { moved: true }]).map(b => b.skip || b.list.length), [1, true]);
+assert.strictEqual(C.makeSid('2', '1組', '５'), '2105');
+assert.strictEqual(C.makeSid('2', '1', '5', true), '20105');
+assert.strictEqual(C.makeSid('特別支援', '知的', '1'), '');
+assert.strictEqual(C.noFromSid('2105', '2', '1'), '5');
+assert.strictEqual(C.noFromSid('2105', '2', '2'), '');
 console.log('計算のテスト OK');
 
 (async () => {
@@ -306,6 +311,8 @@ console.log('計算のテスト OK');
   const load = async () => { await page.setInputFiles('#rosterFile', xlsx); await page.waitForTimeout(300); await page.click('[data-act=impRun]'); };
   await load();
   assert.deepStrictEqual(await classes(), [['1組', ['1見本 一郎', '3見本 三郎']], ['2組', ['1見本 四郎']], ['特別支援知的', ['1見本 五郎']]]);
+  const sids = () => page.evaluate(() => data.classes.flatMap(c => c.students.map(s => s.sid)));
+  assert.deepStrictEqual(await sids(), ['2101', '2103', '2201', '']);
   await page.selectOption('#classSel', { label: '1組' });
   await page.fill('#addNo', '２'); await page.fill('#addName', '見本 二郎'); await page.click('[data-act=stAdd]');
   assert.deepStrictEqual((await classes())[0][1], ['1見本 一郎', '2見本 二郎', '3見本 三郎']);
@@ -324,16 +331,26 @@ console.log('計算のテスト OK');
   await page.click('[data-tab=roster]');
   got = page.waitForEvent('download'); await page.click('[data-act=rosterSave]');
   const meibo = path.join(tmp, 'meibo.csv'); await (await got).saveAs(meibo);
-  assert(fs.readFileSync(meibo, 'utf8').includes('1組,3,見本 三郎,転出'));
+  assert(fs.readFileSync(meibo, 'utf8').includes('2103,1組,3,見本 三郎,転出'));
   await page.locator('[data-act=stDel]').nth(2).click();
   assert.deepStrictEqual((await classes())[0][1], ['1見本 一郎', '3見本 三郎(転出)']);
   await page.screenshot({ path: path.join(tmp, 'roster.png') });
   console.log('名簿の画面の写真:', path.join(tmp, 'roster.png'));
+  // 保存した名簿を入れ直すと学籍番号が残る。出席番号の列がない名簿は学籍番号から番号を出す
+  await page.setInputFiles('#rosterFile', meibo); await page.waitForTimeout(300); await page.check('#impOk').catch(() => {}); await page.click('[data-act=impRun]');
+  assert((await sids()).includes('2103'));
+  await page.click('[data-act=wipe]');
+  await page.fill('#paste', '学籍番号\t氏名\t所属学級\n2105\t見本 六郎\t2年1組'); await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]');
+  assert.deepStrictEqual(await classes(), [['1組', ['5見本 六郎']]]); assert.deepStrictEqual(await sids(), ['2105']);
+  // 保存した名簿を空の状態に入れても、転出の印と学籍番号が残る
+  await page.click('[data-act=wipe]');
+  await page.setInputFiles('#rosterFile', meibo); await page.waitForTimeout(300); await page.click('[data-act=impRun]');
+  assert((await classes()).flatMap(c => c[1]).includes('3見本 三郎(転出)')); assert((await sids()).includes('2103'));
   assert.deepStrictEqual(errors, []);
   console.log('画面のテスト OK');
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });
 const html = fs.readFileSync(index, 'utf8');
 const vers = [...html.matchAll(/ver (\d+\.\d+\.\d+)/g)].map(m => m[1]);
-assert.deepStrictEqual(vers.slice(0, 3), ['0.7.0', '0.7.0', '0.7.0']); assert(html.includes('MIT License'));
+assert.deepStrictEqual(vers.slice(0, 3), ['0.8.0', '0.8.0', '0.8.0']); assert(html.includes('MIT License'));
 console.log('版の表記 OK');

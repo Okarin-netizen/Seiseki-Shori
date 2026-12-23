@@ -73,7 +73,7 @@ td.memo input{width:11em}
 .block{display:flex;gap:12px;align-items:center;margin:6px 0;flex-wrap:wrap}
 #toast{position:fixed;right:16px;bottom:16px;background:var(--ink);color:#fff;border-radius:8px;padding:10px 16px;display:none;max-width:420px;z-index:10}
 label{margin-right:10px;white-space:nowrap}
-/* ---- 画面の見た目(ver 0.7.0) ---- */
+/* ---- 画面の見た目(ver 0.8.0) ---- */
 :root{--field:#84928b;--hi:#d6ece5;--hiink:#0f5547;--lo:#e4e6f7;--loink:#37407f}
 input,select,textarea{border-color:var(--field)}
 button{border-color:var(--field)}
@@ -117,7 +117,7 @@ td.acts{white-space:nowrap}.addrow input{margin-right:6px}
 <body>
 <header>
   <div class="bar">
-    <h1>成績処理<span class="note">(試作版 ver 0.7.0)</span></h1>
+    <h1>成績処理<span class="note">(試作版 ver 0.8.0)</span></h1>
     <label>教科 <input id="subject" size="8" placeholder="例: 数学"></label>
     <label>クラス <select id="classSel"></select></label>
     <label>期間 <select id="periodSel"></select></label>
@@ -132,9 +132,10 @@ td.acts{white-space:nowrap}.addrow input{margin-right:6px}
 </header>
 <main id="main"></main>
 <footer class="note" style="text-align:center;padding:12px">
-<div>ver 0.7.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.8.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary style="cursor:pointer">更新履歴</summary>
 <table style="margin:8px auto;text-align:left">
+<tr><td>ver 0.8.0</td><td>2026-12-24</td><td>学籍番号を追加。名簿の学籍番号の列を読み込むか、学年・組・出席番号から作る。名簿の一覧と CSV にも表示</td></tr>
 <tr><td>ver 0.7.0</td><td>2026-12-24</td><td>名簿を使いやすく。Excel(.xlsx)の名簿をそのまま読み込み、ひな形のダウンロード、生徒を1人ずつ直す・足す・消す、転出の印、名簿の CSV 保存を追加。学年の列がある名簿や「所属学級」の列にも対応</td></tr>
 <tr><td>ver 0.6.0</td><td>2026-12-23</td><td>画面の見た目を改善。得点の表は見出しを2段にして番号と氏名を固定、評価を色分け。保留・飛ばす・気になるは押して切り替え。評価項目は折りたたみ、要確認の未確認人数をタブに表示、貼る前の確かめを1か所にまとめた</td></tr>
 <tr><td>ver 0.5.0</td><td>2026-12-23</td><td>使ってみて見つけた15件を修正。合計方式の基準点を期間ごとに、保留の学期がある生徒の学年・調査書は空欄に、未入力の生徒を要確認に、貼り付けの確認と取り消し、名簿の見出し行の自動判定、得点率と重みの割合の表示、要確認の絞り込みなど。あわせて、はじめての手順、場面ごとの操作の表、C○の説明、教科が空欄のときの確認を追加</td></tr>
