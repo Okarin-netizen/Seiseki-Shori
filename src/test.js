@@ -1,9 +1,9 @@
 const fs = require('fs'), assert = require('assert'), path = require('path');
-const root = path.join(__dirname, '..');
+const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
-const core = fs.readFileSync(path.join(__dirname, 'core.js'), 'utf8');
-const C = new Function(core + ';return {defaultSettings,parseScore,evaluate,parseTable,decodeBytes,matchRoster,transferBlocks,csvCell,needsCheck};')();
+const core = fs.readFileSync(__dirname + '/core.js', 'utf8');
+const C = new Function(core + ';return {defaultSettings,evaluatePeriod,periodList,parseScore,evaluate,parseTable,decodeBytes,matchRoster,transferBlocks,csvCell,needsCheck};')();
 
 // 計算
 const items = [['a', 'v1', 100], ['b', 'v2', 100], ['c', 'v3', 100]].map(([id, vp, max]) => ({ id, vp, max, weight: 1 }));
@@ -52,6 +52,27 @@ const m = C.matchRoster([{ no: '1', name: 'あ い' }, { no: '2', name: 'う' }]
 assert.deepStrictEqual(m.rows.map(x => x.old.no), ['2', '1']);
 assert.deepStrictEqual(C.transferBlocks([{}, {}, { skip: true }, {}]).map(b => b.skip || b.list.length), [2, true, 1]);
 assert.strictEqual(C.csvCell('=1+1'), "'=1+1");
+// 学期・学年・調査書
+const ti = [1, 2, 3].flatMap(t => ['v1', 'v2', 'v3'].map(vp => ({ id: vp + t, vp, term: t, max: 100, weight: 1 })));
+const byTerm = (a, b, c) => Object.fromEntries([a, b, c].flatMap((v, i) => (v == null ? [] : ['v1', 'v2', 'v3'].map(vp => [vp + (i + 1), v]))));
+const P = C.defaultSettings();
+const stu = scores => ({ scores, periods: {} });
+let y = C.evaluatePeriod(stu(byTerm(90, 90, 30)), ti, P, 'year');
+assert.strictEqual(y.vp.v1.stats.rate, 70); assert.strictEqual(y.hyotei, 3);
+assert.strictEqual(C.evaluatePeriod(stu(byTerm(90, 90, 30)), ti, P, 'report').hyotei, 5);
+assert.strictEqual(C.evaluatePeriod(stu(byTerm(90, 60, null)), ti, P, '1').hyotei, 5);
+const PA = Object.assign(C.defaultSettings(), { yearMethod: 'average' });
+y = C.evaluatePeriod(stu(byTerm(90, 90, 30)), ti, PA, 'year');
+assert.strictEqual(y.hyotei, 4); assert.strictEqual(y.vp.v1.grade, 'B');
+y = C.evaluatePeriod(stu(byTerm(90, 90, null)), ti, PA, 'year');
+assert.strictEqual(y.hyotei, null); assert(y.marks.includes('学期の評価がそろわない'));
+PA.termWeights[3] = 0;
+assert.strictEqual(C.evaluatePeriod(stu(byTerm(90, 90, null)), ti, PA, 'year').hyotei, 5);
+y = C.evaluatePeriod(stu(byTerm(90, 60, null)), ti, PA, 'year');
+assert.strictEqual(y.hyotei, 4); assert(!y.marks.includes('学期の評価がそろわない'));
+assert.strictEqual(C.evaluatePeriod({ scores: byTerm(90, 90, 90), periods: { year: { hold: true, override: { 3: { h: 2 } } } } }, ti, P, 'year').hyotei, 2);
+assert(C.evaluatePeriod({ scores: byTerm(90, 90, 90), periods: { 1: { hold: true } } }, ti, P, 'year').marks.includes('保留の学期あり'));
+assert.strictEqual(C.periodList(Object.assign(C.defaultSettings(), { terms: 2 })).length, 4);
 console.log('計算のテスト OK');
 
 (async () => {
@@ -62,7 +83,8 @@ console.log('計算のテスト OK');
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
   page.on('dialog', d => d.accept());
-  await page.goto(require('url').pathToFileURL(path.join(root, 'index.html')).href);
+  await page.addInitScript(() => { if (!sessionStorage.getItem('picker')) { delete window.showSaveFilePicker; delete window.showOpenFilePicker; } });
+  await page.goto(require('url').pathToFileURL(index).href);
   // 名簿の貼り付け
   await page.fill('#paste', '出席番号\t姓\t名\n1\t見本\t一郎\n2\t見本\t二郎\n3\t<img src=x onerror=alert(1)>\t三郎');
   await page.click('[data-act=pasteRead]');
@@ -151,6 +173,36 @@ console.log('計算のテスト OK');
   assert.deepStrictEqual(await page.locator('#classSel option').allTextContents(), ['学年全体', '1組', '2組', '10組']);
   assert.strictEqual(await page.locator('#classSel').inputValue(), 'all');
   assert.strictEqual(await page.locator('[data-act=memo]').count(), 3);
+  // 期間の切り替え、ver 0.3 の保存ファイル、上書き保存
+  await page.click('[data-act=wipe]');
+  fs.writeFileSync(path.join(tmp, 'old.json'), JSON.stringify({ app: 'seiseki', version: 1, subject: '数学', settings: {},
+    items: [{ id: 'a', name: 'テスト', vp: 'v1', max: 100, weight: 1 }],
+    classes: [{ id: 'c1', name: '1組', students: [{ id: 's1', no: '1', name: '見本', hold: true, override: { 3: { v1: 'B' } }, reason: '旧データ', scores: { a: 90 } }] }] }));
+  await page.setInputFiles('#fileOpen', path.join(tmp, 'old.json')); await page.waitForTimeout(200);
+  await page.click('[data-tab=check]');
+  assert.strictEqual(await page.locator('[data-act=override]').first().inputValue(), 'B');
+  assert.strictEqual(await page.locator('[data-act=reason]').inputValue(), '旧データ');
+  await page.selectOption('#periodSel', '2');
+  assert(!(await page.textContent('#main')).includes('旧データ'));
+  await page.click('[data-tab=roster]'); await page.click('[data-act=sample]'); await page.waitForTimeout(100);
+  await page.selectOption('#periodSel', 'year'); await page.click('[data-tab=scores]');
+  assert.strictEqual(await page.locator('#grid tr[data-row]').first().locator('input.score').count(), 12);
+  await page.click('[data-tab=result]');
+  assert((await page.textContent('#main')).includes('参考 2学期評定'));
+  await page.screenshot({ path: path.join(tmp, 'year.png') });
+  [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=csvAll]')]);
+  assert(fs.readFileSync(await dl.path(), 'utf8').includes('調査書 評定'));
+  await page.evaluate(() => {
+    window.writes = []; window.picks = 0;
+    window.showSaveFilePicker = async () => { window.picks++; return { name: 'x.json', createWritable: async () => ({ write: async t => window.writes.push(t), close: async () => {} }) }; };
+  });
+  await page.click('#btnSave'); await page.click('#btnSave'); await page.waitForTimeout(100);
+  assert.deepStrictEqual(await page.evaluate(() => [window.picks, window.writes.length]), [1, 2]);
+  assert((await page.textContent('#saveState')).includes('x.json'));
+  await page.click('#btnSaveAs'); await page.waitForTimeout(100);
+  assert.strictEqual(await page.evaluate(() => window.picks), 2);
+  await page.click('[data-tab=settings]'); await page.screenshot({ path: path.join(tmp, 'settings.png'), fullPage: true });
+  await page.click('[data-tab=roster]');
   // Shift_JIS の CSV
   fs.writeFileSync(path.join(tmp, 'sjis.csv'), Buffer.from([0x94,0xd4,0x8d,0x86,0x2c,0x8e,0x81,0x96,0xbc,0x0a,0x31,0x2c,0x82,0xa0,0x0a]));
   await page.click('[data-tab=roster]'); await page.setInputFiles('#rosterFile', path.join(tmp, 'sjis.csv')); await page.waitForTimeout(200);
@@ -159,7 +211,7 @@ console.log('計算のテスト OK');
   console.log('画面のテスト OK');
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const html = fs.readFileSync(index, 'utf8');
 const vers = [...html.matchAll(/ver (\d+\.\d+\.\d+)/g)].map(m => m[1]);
-assert.deepStrictEqual(vers.slice(0, 3), ['0.3.0', '0.3.0', '0.3.0']); assert(html.includes('MIT License'));
+assert.deepStrictEqual(vers.slice(0, 3), ['0.4.0', '0.4.0', '0.4.0']); assert(html.includes('MIT License'));
 console.log('版の表記 OK');

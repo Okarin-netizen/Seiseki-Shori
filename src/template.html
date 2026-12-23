@@ -75,11 +75,13 @@ label{margin-right:10px;white-space:nowrap}
 <body>
 <header>
   <div class="bar">
-    <h1>成績処理<span class="note">(試作版 ver 0.3.0)</span></h1>
+    <h1>成績処理<span class="note">(試作版 ver 0.4.0)</span></h1>
     <label>教科 <input id="subject" size="8"></label>
     <label>クラス <select id="classSel"></select></label>
+    <label>期間 <select id="periodSel"></select></label>
     <span style="flex:1"></span>
     <button id="btnSave" class="primary">ファイルに保存</button>
+    <button id="btnSaveAs">別名で保存</button>
     <button id="btnOpen">ファイルを開く</button>
     <input type="file" id="fileOpen" accept=".json" hidden>
     <span id="saveState" class="note"></span>
@@ -88,9 +90,10 @@ label{margin-right:10px;white-space:nowrap}
 </header>
 <main id="main"></main>
 <footer class="note" style="text-align:center;padding:12px">
-<div>ver 0.3.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.4.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary style="cursor:pointer">更新履歴</summary>
 <table style="margin:8px auto;text-align:left">
+<tr><td>ver 0.4.0</td><td>2026-12-23</td><td>学期・学年・調査書の評定を追加。同じファイルへの上書き保存と「別名で保存」、自動保存の表示を追加</td></tr>
 <tr><td>ver 0.3.0</td><td>2026-12-23</td><td>著作権表記とMITライセンス、バージョン番号、更新履歴を追加</td></tr>
 <tr><td>ver 0.2.0</td><td>2026-12-23</td><td>学年全体の表示を追加。組の列がある名簿を一度に読み込めるように</td></tr>
 <tr><td>ver 0.1.1</td><td>2026-12-23</td><td>重み0の項目を、未入力の警告と「材料が少ない」の判定から除くように</td></tr>

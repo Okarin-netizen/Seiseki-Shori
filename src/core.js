@@ -18,7 +18,11 @@ function defaultSettings() {
     /* 評定 5,4,3,2 の下限。count はこの範囲を決めたときの観点の数 */
     hyotei: { 3: { count: 3, cuts: [9, 8, 5, 4] }, 5: { count: 3, cuts: [14, 11, 7, 5] } },
     near: 1,
-    low: 50
+    low: 50,
+    terms: 3,
+    termWeights: { 1: 1, 2: 1, 3: 1 },
+    yearMethod: 'scores',
+    report: { terms: { 1: true, 2: true, 3: false }, method: 'scores' }
   };
 }
 
@@ -116,13 +120,82 @@ function evaluate(student, items, settings) {
   return r;
 }
 
-function needsCheck(student, result) {
-  return student.hold || student.skip || student.flag || result.marks.length > 0;
+/* 期間: '1' '2' '3'(学期)、'year'(学年)、'report'(調査書) */
+function periodList(settings) {
+  const names = settings.terms === 2 ? ['前期', '後期'] : ['1学期', '2学期', '3学期'];
+  return [...names.map((label, i) => ({ key: String(i + 1), label })), { key: 'year', label: '学年' }, { key: 'report', label: '調査書' }];
+}
+function periodTerms(settings, period) {
+  const all = Array.from({ length: settings.terms }, (_, i) => i + 1);
+  if (period === 'year') return all;
+  if (period === 'report') return all.filter(t => settings.report.terms[t]);
+  return [Number(period)];
+}
+function periodState(student, period) {
+  return (student.periods && student.periods[period]) || { hold: false, override: {}, reason: '', checked: '' };
+}
+function periodMethod(settings, period) {
+  return period === 'year' ? settings.yearMethod : period === 'report' ? settings.report.method : 'scores';
+}
+
+/* 期間ごとの判定。'average' は学期の評価と評定を重み付きで平均して四捨五入する */
+function evaluatePeriod(student, items, settings, period) {
+  const terms = periodTerms(settings, period);
+  const st = periodState(student, period);
+  const used = items.filter(i => terms.includes(i.term));
+  if (periodMethod(settings, period) !== 'average') {
+    const result = evaluate({ scores: student.scores, hold: st.hold, override: st.override }, used, settings);
+    /* 学期で保留にした生徒は、通年で出した評定も見直せるように印を付ける */
+    if (!/^\d$/.test(period) && terms.some(t => periodState(student, String(t)).hold)) result.marks.push('保留の学期あり');
+    return result;
+  }
+  const scale = settings.scale;
+  const ov = (st.override && st.override[scale]) || {};
+  const parts = terms.filter(t => settings.termWeights[t] > 0)
+    .map(t => ({ w: settings.termWeights[t], r: evaluatePeriod(student, items, settings, String(t)) }));
+  let tie = false, lacking = false, manual = false;
+  const mean = values => {
+    if (!values.length || values.some(v => v == null)) return null;
+    const m = values.reduce((a, v, i) => a + v * parts[i].w, 0) / parts.reduce((a, p) => a + p.w, 0);
+    if (Math.abs(m - Math.floor(m) - 0.5) < EPS) tie = true;
+    return m;
+  };
+  const r = { vp: {}, hyotei: null, hyoteiAuto: null, marks: [], missing: parts.reduce((a, p) => a + p.r.missing, 0) };
+  const points = settings.gradePoints[scale];
+  for (const v of settings.viewpoints) {
+    const s = vpStats(student, used, v.id);
+    let auto = null;
+    if (!st.hold) {
+      const m = mean(parts.map(p => (p.r.vp[v.id].grade ? points[p.r.vp[v.id].grade] : null)));
+      /* 平均にいちばん近い点の段階。同じ近さなら上の段階 */
+      if (m === null) lacking = true;
+      else auto = GRADES[scale].reduce((best, g) => (Math.abs(points[g] - m) < Math.abs(points[best] - m) - EPS ? g : best));
+    }
+    const o = GRADES[scale].includes(ov[v.id]) ? ov[v.id] : null;
+    if (o && o !== auto && !st.hold) manual = true;
+    r.vp[v.id] = { stats: s, auto, override: o, grade: o || auto };
+  }
+  if (!st.hold) {
+    const m = mean(parts.map(p => p.r.hyotei));
+    if (m === null) lacking = true; else r.hyoteiAuto = Math.round(m + EPS);
+  }
+  const oh = [1, 2, 3, 4, 5].includes(ov.h) ? ov.h : null;
+  if (oh && oh !== r.hyoteiAuto && !st.hold) manual = true;
+  r.hyoteiOverride = oh;
+  r.hyotei = oh || r.hyoteiAuto;
+  if (lacking) r.marks.push('学期の評価がそろわない');
+  if (tie) r.marks.push('平均がちょうど中間');
+  if (manual) r.marks.push('手で直した');
+  return r;
+}
+
+function needsCheck(student, state, result) {
+  return state.hold || student.skip || student.flag || result.marks.length > 0;
 }
 
 /* 確認済みにした後で内容が変わったら、確認済みを外すための目印 */
-function signature(student, result) {
-  return JSON.stringify([student.hold, student.skip, student.flag, student.memo, result.marks,
+function signature(student, state, result) {
+  return JSON.stringify([state.hold, student.skip, student.flag, student.memo, result.marks,
     Object.values(result.vp).map(v => [v.grade, v.stats.got, v.stats.full]), result.hyotei]);
 }
 
