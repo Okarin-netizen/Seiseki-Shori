@@ -1,0 +1,189 @@
+/* 判定の計算(画面から切り離した部分) */
+const GRADES = { 3: ['A', 'B', 'C'], 5: ['A○', 'A', 'B', 'C○', 'C'] };
+const EPS = 1e-9;
+
+function defaultSettings() {
+  const vps = [
+    { id: 'v1', name: '知識・技能' },
+    { id: 'v2', name: '思考・判断・表現' },
+    { id: 'v3', name: '主体的に学習に取り組む態度' }
+  ];
+  return {
+    viewpoints: vps,
+    scale: 3,
+    basis: 'rate',
+    rateCuts: { 3: [80, 50], 5: [90, 80, 50, 30] },
+    pointCuts: {},
+    gradePoints: { 3: { A: 3, B: 2, C: 1 }, 5: { 'A○': 5, A: 4, B: 3, 'C○': 2, C: 1 } },
+    /* 評定 5,4,3,2 の下限。count はこの範囲を決めたときの観点の数 */
+    hyotei: { 3: { count: 3, cuts: [9, 8, 5, 4] }, 5: { count: 3, cuts: [14, 11, 7, 5] } },
+    near: 1,
+    low: 50
+  };
+}
+
+/* 入力文字を 数字 / '免' / '' にする。読めないときは null */
+function parseScore(text) {
+  const t = String(text == null ? '' : text).normalize('NFKC').trim();
+  if (t === '') return '';
+  if (t === '免' || /^ex$/i.test(t)) return '免';
+  if (!/^(\d+(\.\d*)?|\.\d+)$/.test(t)) return null;
+  return Number(t);
+}
+
+function vpStats(student, items, vpId) {
+  /* 重み0の項目は参考。材料の数にも未入力にも数えない */
+  const list = items.filter(i => i.vp === vpId && i.weight > 0);
+  const s = { total: list.length, count: 0, missing: 0, exempt: 0, got: 0, full: 0, allFull: 0, rate: null };
+  for (const it of list) {
+    const w = it.weight;
+    s.allFull += it.max * w;
+    const v = student.scores[it.id];
+    if (v === '免') s.exempt++;
+    else if (typeof v === 'number') { s.count++; s.got += v * w; s.full += it.max * w; }
+    else s.missing++;
+  }
+  if (s.full > 0) s.rate = s.got / s.full * 100;
+  return s;
+}
+
+/* その観点の境界を「得点率」にそろえて返す。決められないときは null */
+function cutRates(settings, vpId, allFull) {
+  const n = GRADES[settings.scale].length - 1;
+  let cuts;
+  if (settings.basis === 'rate') cuts = settings.rateCuts[settings.scale];
+  else {
+    const p = settings.pointCuts[vpId] && settings.pointCuts[vpId][settings.scale];
+    if (!p || !(allFull > 0)) return null;
+    cuts = p.map(x => (typeof x === 'number' ? x / allFull * 100 : null));
+  }
+  if (!cuts || cuts.length !== n || cuts.some(c => typeof c !== 'number' || !isFinite(c))) return null;
+  for (let i = 1; i < n; i++) if (cuts[i] >= cuts[i - 1]) return null;
+  return cuts;
+}
+
+function gradeFromRate(scale, rate, cuts) {
+  for (let i = 0; i < cuts.length; i++) if (rate >= cuts[i] - EPS) return GRADES[scale][i];
+  return GRADES[scale][cuts.length];
+}
+
+function hyoteiReady(settings) {
+  const h = settings.hyotei[settings.scale];
+  return h.count === settings.viewpoints.length && h.cuts.length === 4 &&
+    h.cuts.every((c, i) => typeof c === 'number' && (i === 0 || c < h.cuts[i - 1]));
+}
+
+function hyoteiFromSum(settings, sum) {
+  const cuts = settings.hyotei[settings.scale].cuts;
+  for (let i = 0; i < 4; i++) if (sum >= cuts[i]) return 5 - i;
+  return 1;
+}
+
+function evaluate(student, items, settings) {
+  const scale = settings.scale;
+  const ov = (student.override && student.override[scale]) || {};
+  const r = { vp: {}, hyotei: null, hyoteiAuto: null, marks: [], missing: 0 };
+  let low = false, near = false, manual = false, converted = false;
+  for (const v of settings.viewpoints) {
+    const s = vpStats(student, items, v.id);
+    const cuts = cutRates(settings, v.id, s.allFull);
+    let auto = null;
+    if (!student.hold && s.rate !== null && cuts) {
+      auto = gradeFromRate(scale, s.rate, cuts);
+      if (cuts.some(c => Math.abs(s.rate - c) <= settings.near + EPS)) near = true;
+      if (settings.basis === 'points' && s.exempt > 0) converted = true;
+    }
+    if (!student.hold) {
+      r.missing += s.missing;
+      if (s.total > 0 && s.count / s.total * 100 < settings.low - EPS) low = true;
+    }
+    const o = GRADES[scale].includes(ov[v.id]) ? ov[v.id] : null;
+    if (o && o !== auto && !student.hold) manual = true;
+    r.vp[v.id] = { stats: s, auto, override: o, grade: o || auto };
+  }
+  const grades = settings.viewpoints.map(v => r.vp[v.id].grade);
+  if (!student.hold && grades.length && grades.every(Boolean) && hyoteiReady(settings)) {
+    r.hyoteiAuto = hyoteiFromSum(settings, grades.reduce((a, g) => a + settings.gradePoints[scale][g], 0));
+  }
+  const oh = [1, 2, 3, 4, 5].includes(ov.h) ? ov.h : null;
+  if (oh && oh !== r.hyoteiAuto && !student.hold) manual = true;
+  r.hyoteiOverride = oh;
+  r.hyotei = oh || r.hyoteiAuto;
+  if (low) r.marks.push('材料が少ない');
+  if (near) r.marks.push('境界に近い');
+  if (manual) r.marks.push('手で直した');
+  if (converted) r.marks.push('合計点を換算');
+  return r;
+}
+
+function needsCheck(student, result) {
+  return student.hold || student.skip || student.flag || result.marks.length > 0;
+}
+
+/* 確認済みにした後で内容が変わったら、確認済みを外すための目印 */
+function signature(student, result) {
+  return JSON.stringify([student.hold, student.skip, student.flag, student.memo, result.marks,
+    Object.values(result.vp).map(v => [v.grade, v.stats.got, v.stats.full]), result.hyotei]);
+}
+
+/* CSV / タブ区切りを行と列に分ける */
+function parseTable(text) {
+  const src = String(text).replace(/^\uFEFF/, '');
+  const firstLine = src.split(/\r?\n/, 1)[0];
+  const delim = firstLine.includes('\t') ? '\t' : ',';
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"') { if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      else cell += c;
+    } else if (c === '"' && cell === '') quoted = true;
+    else if (c === delim) { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+
+function decodeBytes(buf) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch (e) { return new TextDecoder('shift_jis').decode(buf); }
+}
+
+/* 名簿の引き継ぎ。番号と氏名の両方、次に氏名だけ(同姓同名がないとき)で対応づける */
+function matchRoster(oldList, incoming) {
+  const key = s => String(s).normalize('NFKC').replace(/\s/g, '');
+  const used = new Set();
+  const result = incoming.map(n => {
+    const hit = oldList.find(o => !used.has(o) && key(o.no) === key(n.no) && key(o.name) === key(n.name));
+    if (hit) used.add(hit);
+    return { incoming: n, old: hit || null };
+  });
+  for (const r of result) {
+    if (r.old) continue;
+    const k = key(r.incoming.name);
+    const olds = oldList.filter(o => !used.has(o) && key(o.name) === k);
+    if (olds.length === 1 && incoming.filter(n => key(n.name) === k).length === 1) { r.old = olds[0]; used.add(olds[0]); }
+  }
+  return { rows: result, removed: oldList.filter(o => !used.has(o)) };
+}
+
+/* 転記を飛ばす生徒の位置で区切る */
+function transferBlocks(students) {
+  const out = [];
+  let cur = null;
+  students.forEach((s, index) => {
+    if (s.skip) { out.push({ skip: true, student: s, index }); cur = null; return; }
+    if (!cur) { cur = { skip: false, start: index, list: [] }; out.push(cur); }
+    cur.list.push(s);
+  });
+  return out;
+}
+
+function csvCell(v) {
+  let t = String(v == null ? '' : v);
+  if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+  return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+}

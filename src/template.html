@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!--
+成績処理(試作版)
+
+MIT License
+
+Copyright (c) 2026 技術　岡田
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>成績処理(試作版)</title>
+<style>
+:root{--bg:#f6f7f5;--card:#fff;--ink:#1d2421;--sub:#5d6963;--line:#d5dbd7;--acc:#17695a;--accbg:#e3f1ed;--warn:#8a5300;--warnbg:#fdf0d6;--bad:#a3261b;--badbg:#fbe5e2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:8px 16px;position:sticky;top:0;z-index:5}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+h1{font-size:16px;margin:0 8px 0 0}
+h2{font-size:15px;margin:0 0 8px}
+h3{font-size:14px;margin:16px 0 6px}
+nav{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+nav button{border:0;background:none;border-bottom:3px solid transparent;border-radius:0;padding:4px 14px}
+nav button.on{border-color:var(--acc);color:var(--acc);font-weight:700}
+main{padding:16px;max-width:1400px;margin:0 auto}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:14px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 12px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+input,select,textarea{border:1px solid var(--line);border-radius:5px;padding:3px 6px;background:#fff}
+input[type=number]{width:6em}
+textarea{width:100%;min-height:110px;font-family:ui-monospace,Consolas,monospace}
+.scroll{overflow:auto;max-height:70vh}
+table{border-collapse:collapse;background:#fff}
+th,td{border:1px solid var(--line);padding:3px 8px;text-align:left;white-space:nowrap}
+th{background:#eef1ef;position:sticky;top:0;font-weight:600;z-index:1}
+td.num{text-align:right}
+td.g{text-align:center;font-weight:700;min-width:3.2em}
+input.score{width:4.2em;text-align:right;border-color:transparent;background:transparent}
+input.score:focus{border-color:var(--acc);background:var(--accbg)}
+td.blank{background:#fffbea}
+td.ex{background:#eceff4}
+.tag{display:inline-block;border-radius:10px;padding:0 8px;font-size:12px;background:var(--warnbg);color:var(--warn);margin-right:4px}
+.tag.hold,.tag.skip{background:var(--accbg);color:var(--acc)}
+.note{color:var(--sub);font-size:13px}
+.alert{background:var(--warnbg);color:var(--warn);border-radius:6px;padding:8px 12px;margin:8px 0}
+.alert.bad{background:var(--badbg);color:var(--bad)}
+.skiprow{border:2px dashed var(--warn);border-radius:6px;padding:4px 12px;margin:6px 0;color:var(--warn)}
+.block{display:flex;gap:12px;align-items:center;margin:6px 0;flex-wrap:wrap}
+#toast{position:fixed;right:16px;bottom:16px;background:var(--ink);color:#fff;border-radius:8px;padding:10px 16px;display:none;max-width:420px;z-index:10}
+label{margin-right:10px;white-space:nowrap}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>成績処理<span class="note">(試作版 ver 0.3.0)</span></h1>
+    <label>教科 <input id="subject" size="8"></label>
+    <label>クラス <select id="classSel"></select></label>
+    <span style="flex:1"></span>
+    <button id="btnSave" class="primary">ファイルに保存</button>
+    <button id="btnOpen">ファイルを開く</button>
+    <input type="file" id="fileOpen" accept=".json" hidden>
+    <span id="saveState" class="note"></span>
+  </div>
+  <nav id="tabs"></nav>
+</header>
+<main id="main"></main>
+<footer class="note" style="text-align:center;padding:12px">
+<div>ver 0.3.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<details id="history"><summary style="cursor:pointer">更新履歴</summary>
+<table style="margin:8px auto;text-align:left">
+<tr><td>ver 0.3.0</td><td>2026-12-23</td><td>著作権表記とMITライセンス、バージョン番号、更新履歴を追加</td></tr>
+<tr><td>ver 0.2.0</td><td>2026-12-23</td><td>学年全体の表示を追加。組の列がある名簿を一度に読み込めるように</td></tr>
+<tr><td>ver 0.1.1</td><td>2026-12-23</td><td>重み0の項目を、未入力の警告と「材料が少ない」の判定から除くように</td></tr>
+<tr><td>ver 0.1.0</td><td>2026-12-23</td><td>最初の試作版</td></tr>
+</table></details>
+</footer>
+<div id="toast"></div>
+<script id="core">
+//@@CORE
+</script>
+<script id="ui">
+//@@UI
+</script>
+</body>
+</html>
