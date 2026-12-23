@@ -3,7 +3,7 @@ const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
 const core = fs.readFileSync(__dirname + '/core.js', 'utf8');
-const C = new Function(core + ';return {defaultSettings,evaluatePeriod,periodList,parseScore,evaluate,parseTable,decodeBytes,matchRoster,transferBlocks,csvCell,needsCheck};')();
+const C = new Function(core + ';return {defaultSettings,findHeaderRow,reasonsOf,evaluatePeriod,periodList,parseScore,evaluate,parseTable,decodeBytes,matchRoster,transferBlocks,csvCell,needsCheck};')();
 
 // 計算
 const items = [['a', 'v1', 100], ['b', 'v2', 100], ['c', 'v3', 100]].map(([id, vp, max]) => ({ id, vp, max, weight: 1 }));
@@ -33,7 +33,7 @@ const ref = [two[0], { id: 'b', vp: 'v1', max: 50, weight: 0 }];
 r = C.evaluate(st({ a: 90 }), ref, S);
 assert.strictEqual(r.vp.v1.stats.total, 1); assert.strictEqual(r.missing, 0); assert(!r.vp.v1.stats.exempt);
 // 合計点で判定。免は比率で換算
-const SP = Object.assign(C.defaultSettings(), { basis: 'points', pointCuts: { v1: { 3: [120, 75] } } });
+const SP = Object.assign(C.defaultSettings(), { basis: 'points', pointCuts: { 1: { v1: { 3: [120, 75] } } } });
 assert.strictEqual(C.evaluate(st({ a: 80, b: 40 }), two, SP).vp.v1.grade, 'A');
 assert.strictEqual(C.evaluate(st({ a: 80, b: 39 }), two, SP).vp.v1.grade, 'B');
 r = C.evaluate(st({ a: 80, b: '免' }), two, SP);
@@ -71,7 +71,18 @@ assert.strictEqual(C.evaluatePeriod(stu(byTerm(90, 90, null)), ti, PA, 'year').h
 y = C.evaluatePeriod(stu(byTerm(90, 60, null)), ti, PA, 'year');
 assert.strictEqual(y.hyotei, 4); assert(!y.marks.includes('学期の評価がそろわない'));
 assert.strictEqual(C.evaluatePeriod({ scores: byTerm(90, 90, 90), periods: { year: { hold: true, override: { 3: { h: 2 } } } } }, ti, P, 'year').hyotei, 2);
-assert(C.evaluatePeriod({ scores: byTerm(90, 90, 90), periods: { 1: { hold: true } } }, ti, P, 'year').marks.includes('保留の学期あり'));
+for (const settings of [P, PA]) {
+  const h = C.evaluatePeriod({ scores: byTerm(90, 90, 90), periods: { 1: { hold: true } } }, ti, settings, 'year');
+  assert.strictEqual(h.hyotei, null); assert.strictEqual(h.vp.v1.grade, null); assert(h.marks.includes('保留の学期あり'));
+}
+assert(C.evaluatePeriod({ scores: byTerm(90, 90, 90), periods: { 1: { override: { 3: { h: 2 } } } } }, ti, P, 'year').marks.includes('学期の手直しは反映なし'));
+assert(C.evaluatePeriod(stu(byTerm(90, null, null)), ti, P, 'year').marks.includes('未入力あり'));
+// 合計方式の基準点は期間ごと。入力がなければその期間の満点の割合
+const PP = Object.assign(C.defaultSettings(), { basis: 'points', pointCuts: { 1: { v1: { 3: [95, 50] } } } });
+assert.strictEqual(C.evaluatePeriod(stu(byTerm(90, 90, 90)), ti, PP, '1').vp.v1.grade, 'B');
+assert.strictEqual(C.evaluatePeriod(stu(byTerm(90, 90, 90)), ti, PP, 'year').vp.v1.grade, 'A');
+assert.strictEqual(C.findHeaderRow([['2年 生徒名簿', '', ''], [''], ['学年', '組', '出席番号', '氏名']]), 2);
+assert.strictEqual(C.findHeaderRow([['1', '見本']]), -1);
 assert.strictEqual(C.periodList(Object.assign(C.defaultSettings(), { terms: 2 })).length, 4);
 console.log('計算のテスト OK');
 
@@ -99,7 +110,7 @@ console.log('計算のテスト OK');
     const dt = new DataTransfer(); dt.setData('text', '90\t60\t30\n80\t免\t101\n0\t０\t\n');
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   });
-  const row = i => page.locator('#grid tr[data-row]').nth(i).locator('td.calc').allTextContents();
+  const row = i => page.locator('#grid tr[data-row]').nth(i).locator('td.calc').evaluateAll(t => t.map(x => x.firstChild.textContent));
   assert.deepStrictEqual(await row(0), ['A', 'B', 'C', '3']);
   assert.deepStrictEqual(await row(1), ['A', '—', '—', '—']);
   // 入力と Enter 移動
@@ -139,7 +150,9 @@ console.log('計算のテスト OK');
   await page.click('[data-tab=settings]');
   await page.check('[data-act=scale][value="5"]'); await page.waitForTimeout(50);
   await page.check('[data-act=basis][value=points]'); await page.waitForTimeout(50);
-  await page.click('[data-act=fillPoints]');
+  await page.fill('[data-act=pointCut]', '999'); await page.click('h1'); await page.waitForTimeout(100);
+  assert((await page.textContent('#main')).includes('満点を超えています'));
+  await page.click('[data-act=resetPoints]');
   await page.click('[data-act=vpAdd]');
   await page.click('[data-act=hScale]');
   await page.screenshot({ path: path.join(tmp, 'settings.png'), fullPage: true });
@@ -203,6 +216,44 @@ console.log('計算のテスト OK');
   assert.strictEqual(await page.evaluate(() => window.picks), 2);
   await page.click('[data-tab=settings]'); await page.screenshot({ path: path.join(tmp, 'settings.png'), fullPage: true });
   await page.click('[data-tab=roster]');
+  // 貼り付けの確認、一覧、取り消し
+  await page.click('[data-act=sample]'); await page.waitForTimeout(100);
+  await page.selectOption('#periodSel', '1'); await page.selectOption('#classSel', { index: 1 });
+  await page.click('[data-tab=scores]');
+  const val = () => page.locator('input.score').first().inputValue();
+  const before = await val();
+  await page.locator('input.score').first().evaluate(el => {
+    const dt = new DataTransfer(); dt.setData('text', '1\t欠\n2\t999');
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  assert.strictEqual(await val(), '1');
+  let text = await page.textContent('#main');
+  assert(text.includes('入れられなかった値 2件') && text.includes('欠席は「免」'));
+  await page.click('[data-act=pasteUndo]');
+  assert.strictEqual(await val(), before);
+  // 見出しの前に表題がある名簿、Excel ファイル
+  await page.click('[data-tab=roster]');
+  await page.fill('#paste', '2年 生徒名簿\n学年\t組\t出席番号\t氏名\n2\t1\t1\t見本 一');
+  await page.click('[data-act=pasteRead]');
+  assert.deepStrictEqual(await page.locator('[data-act=impNo], [data-act=impName], [data-act=impClass]').evaluateAll(e => e.map(x => x.value)), ['2', '3', '1']);
+  assert((await page.textContent('#main')).includes('1組: 1人'));
+  await page.click('[data-act=impCancel]');
+  let said = ''; page.once('dialog', d => { said = d.message(); });
+  fs.writeFileSync(path.join(tmp, 'a.xlsx'), 'PK\u0003\u0004xxxx');
+  await page.setInputFiles('#rosterFile', path.join(tmp, 'a.xlsx')); await page.waitForTimeout(200);
+  assert(said.includes('Excel'));
+  // 要確認の絞り込みと、1366 の幅
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.selectOption('#classSel', 'all'); await page.click('[data-tab=check]');
+  assert((await page.locator('td.why').first().textContent()).includes('保留'));
+  assert(await page.locator('#main .scroll').evaluate(e => e.scrollWidth <= e.clientWidth), '要確認の表が横にはみ出す');
+  await page.screenshot({ path: path.join(tmp, 'check.png') });
+  await page.selectOption('[data-act=checkFilter]', '飛ばす'); await page.waitForTimeout(100);
+  assert.strictEqual(await page.locator('td.why').count(), 1);
+  await page.selectOption('#periodSel', 'year'); await page.click('[data-tab=result]');
+  assert((await page.textContent('#main')).includes('途中の結果'));
+  await page.selectOption('#periodSel', '1'); await page.click('[data-tab=scores]');
+  await page.screenshot({ path: path.join(tmp, 'scores.png') });
   // Shift_JIS の CSV
   fs.writeFileSync(path.join(tmp, 'sjis.csv'), Buffer.from([0x94,0xd4,0x8d,0x86,0x2c,0x8e,0x81,0x96,0xbc,0x0a,0x31,0x2c,0x82,0xa0,0x0a]));
   await page.click('[data-tab=roster]'); await page.setInputFiles('#rosterFile', path.join(tmp, 'sjis.csv')); await page.waitForTimeout(200);
@@ -213,5 +264,5 @@ console.log('計算のテスト OK');
 })().catch(e => { console.error(e); process.exit(1); });
 const html = fs.readFileSync(index, 'utf8');
 const vers = [...html.matchAll(/ver (\d+\.\d+\.\d+)/g)].map(m => m[1]);
-assert.deepStrictEqual(vers.slice(0, 3), ['0.4.0', '0.4.0', '0.4.0']); assert(html.includes('MIT License'));
+assert.deepStrictEqual(vers.slice(0, 3), ['0.5.0', '0.5.0', '0.5.0']); assert(html.includes('MIT License'));
 console.log('版の表記 OK');
