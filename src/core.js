@@ -51,15 +51,15 @@ function vpStats(student, items, vpId) {
   return s;
 }
 
-/* その観点の境界を「得点率」にそろえて返す。決められないときは null */
-function cutRates(settings, vpId, allFull) {
+/* その観点の境界を「得点率」にそろえて返す。決められないときは null。
+   合計方式の基準点は期間ごと。入力のない欄は、その期間の満点に得点率の割合を掛けた点を使う */
+function cutRates(settings, vpId, allFull, period) {
   const n = GRADES[settings.scale].length - 1;
-  let cuts;
-  if (settings.basis === 'rate') cuts = settings.rateCuts[settings.scale];
-  else {
-    const p = settings.pointCuts[vpId] && settings.pointCuts[vpId][settings.scale];
-    if (!p || !(allFull > 0)) return null;
-    cuts = p.map(x => (typeof x === 'number' ? x / allFull * 100 : null));
+  let cuts = settings.rateCuts[settings.scale];
+  if (settings.basis === 'points') {
+    if (!(allFull > 0)) return null;
+    const p = ((settings.pointCuts[period] || {})[vpId] || {})[settings.scale] || [];
+    cuts = Array.from({ length: n }, (_, i) => (typeof p[i] === 'number' ? p[i] / allFull * 100 : (cuts || [])[i]));
   }
   if (!cuts || cuts.length !== n || cuts.some(c => typeof c !== 'number' || !isFinite(c))) return null;
   for (let i = 1; i < n; i++) if (cuts[i] >= cuts[i - 1]) return null;
@@ -83,16 +83,16 @@ function hyoteiFromSum(settings, sum) {
   return 1;
 }
 
-function evaluate(student, items, settings) {
+function evaluate(student, items, settings, period = '1') {
   const scale = settings.scale;
   const ov = (student.override && student.override[scale]) || {};
   const r = { vp: {}, hyotei: null, hyoteiAuto: null, marks: [], missing: 0 };
   let low = false, near = false, manual = false, converted = false;
   for (const v of settings.viewpoints) {
     const s = vpStats(student, items, v.id);
-    const cuts = cutRates(settings, v.id, s.allFull);
+    const cuts = cutRates(settings, v.id, s.allFull, period);
     let auto = null;
-    if (!student.hold && s.rate !== null && cuts) {
+    if (!student.hold && !student.blank && s.rate !== null && cuts) {
       auto = gradeFromRate(scale, s.rate, cuts);
       if (cuts.some(c => Math.abs(s.rate - c) <= settings.near + EPS)) near = true;
       if (settings.basis === 'points' && s.exempt > 0) converted = true;
@@ -117,6 +117,7 @@ function evaluate(student, items, settings) {
   if (near) r.marks.push('境界に近い');
   if (manual) r.marks.push('手で直した');
   if (converted) r.marks.push('合計点を換算');
+  if (r.missing > 0) r.marks.push('未入力あり');
   return r;
 }
 
@@ -143,10 +144,14 @@ function evaluatePeriod(student, items, settings, period) {
   const terms = periodTerms(settings, period);
   const st = periodState(student, period);
   const used = items.filter(i => terms.includes(i.term));
+  const isTerm = /^\d$/.test(period);
+  /* 学期で保留にした生徒は、学年と調査書も空欄から始めて先生が決める */
+  const held = !isTerm && terms.some(t => periodState(student, String(t)).hold);
   if (periodMethod(settings, period) !== 'average') {
-    const result = evaluate({ scores: student.scores, hold: st.hold, override: st.override }, used, settings);
-    /* 学期で保留にした生徒は、通年で出した評定も見直せるように印を付ける */
-    if (!/^\d$/.test(period) && terms.some(t => periodState(student, String(t)).hold)) result.marks.push('保留の学期あり');
+    const result = evaluate({ scores: student.scores, hold: st.hold, blank: held, override: st.override }, used, settings, period);
+    if (held) result.marks.unshift('保留の学期あり');
+    const fixed = !isTerm && terms.some(t => Object.keys((periodState(student, String(t)).override || {})[settings.scale] || {}).length);
+    if (fixed) result.marks.push('学期の手直しは反映なし');
     return result;
   }
   const scale = settings.scale;
@@ -165,7 +170,7 @@ function evaluatePeriod(student, items, settings, period) {
   for (const v of settings.viewpoints) {
     const s = vpStats(student, used, v.id);
     let auto = null;
-    if (!st.hold) {
+    if (!st.hold && !held) {
       const m = mean(parts.map(p => (p.r.vp[v.id].grade ? points[p.r.vp[v.id].grade] : null)));
       /* 平均にいちばん近い点の段階。同じ近さなら上の段階 */
       if (m === null) lacking = true;
@@ -175,7 +180,7 @@ function evaluatePeriod(student, items, settings, period) {
     if (o && o !== auto && !st.hold) manual = true;
     r.vp[v.id] = { stats: s, auto, override: o, grade: o || auto };
   }
-  if (!st.hold) {
+  if (!st.hold && !held) {
     const m = mean(parts.map(p => p.r.hyotei));
     if (m === null) lacking = true; else r.hyoteiAuto = Math.round(m + EPS);
   }
@@ -186,7 +191,21 @@ function evaluatePeriod(student, items, settings, period) {
   if (lacking) r.marks.push('学期の評価がそろわない');
   if (tie) r.marks.push('平均がちょうど中間');
   if (manual) r.marks.push('手で直した');
+  if (held) r.marks.unshift('保留の学期あり');
+  if (r.missing > 0) r.marks.push('未入力あり');
   return r;
+}
+
+/* 見出しの行を先頭の10行から探す。なければ -1 */
+function findHeaderRow(rows) {
+  return rows.slice(0, 10).findIndex(r => r.filter(x => x.trim()).length > 1 && r.some(x => /番号|氏名|名前|生徒名$|^姓$/.test(x.replace(/\s/g, ''))));
+}
+
+/* 要確認の並び順。先に見るものほど前 */
+const REASONS = ['保留', '保留の学期あり', '材料が少ない', '未入力あり', '学期の評価がそろわない', '手で直した', '学期の手直しは反映なし', '平均がちょうど中間', '飛ばす', '気になる', '合計点を換算', '境界に近い'];
+function reasonsOf(student, state, result) {
+  return [...(state.hold ? ['保留'] : []), ...(student.skip ? ['飛ばす'] : []), ...(student.flag ? ['気になる'] : []), ...result.marks]
+    .sort((a, b) => REASONS.indexOf(a) - REASONS.indexOf(b));
 }
 
 function needsCheck(student, state, result) {
@@ -202,8 +221,8 @@ function signature(student, state, result) {
 /* CSV / タブ区切りを行と列に分ける */
 function parseTable(text) {
   const src = String(text).replace(/^\uFEFF/, '');
-  const firstLine = src.split(/\r?\n/, 1)[0];
-  const delim = firstLine.includes('\t') ? '\t' : ',';
+  /* 1行目が表題のこともあるので、先頭の10行を見て区切りを決める */
+  const delim = src.split(/\r?\n/, 10).some(l => l.includes('\t')) ? '\t' : ',';
   const rows = [];
   let row = [], cell = '', quoted = false;
   for (let i = 0; i < src.length; i++) {
