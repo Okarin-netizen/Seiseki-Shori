@@ -254,6 +254,28 @@ console.log('計算のテスト OK');
   assert((await page.textContent('#main')).includes('途中の結果'));
   await page.selectOption('#periodSel', '1'); await page.click('[data-tab=scores]');
   await page.screenshot({ path: path.join(tmp, 'scores.png') });
+  // 保留の切り替え、タブの未確認人数、評価項目の開閉
+  await page.click('[data-tab=roster]');
+  const chip = page.locator('[data-act=flagSel][data-key=hold]').nth(1);
+  await chip.check(); await page.waitForTimeout(100); assert(await chip.isChecked());
+  await page.click('[data-tab=scores]');
+  assert((await page.locator('#grid td.who').nth(1).textContent()).includes('保留'));
+  assert(Number(await page.locator('#tabs .badge').textContent()) > 0);
+  await page.evaluate(() => { document.querySelector('#items').open = true; }); await page.waitForTimeout(100);
+  const n = await page.locator('[data-act=itemName]').count();
+  await page.click('[data-act=itemAdd]'); await page.waitForTimeout(100);
+  assert(await page.locator('#items').evaluate(e => e.open));
+  assert.strictEqual(await page.locator('[data-act=itemName]').count(), n + 1);
+  await page.locator('#grid').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(tmp, 'grid.png') });
+  await page.selectOption('#periodSel', 'year'); await page.click('[data-tab=result]');
+  await page.screenshot({ path: path.join(tmp, 'res1366.png') });
+  await page.selectOption('#periodSel', '1');
+  for (const key of ['1', '2', 'year', 'report']) {
+    await page.selectOption('#periodSel', key); await page.click('[data-tab=check]');
+    assert(await page.locator('#main .scroll').evaluate(e => e.scrollWidth <= e.clientWidth), '要確認がはみ出す: ' + key);
+  }
+  await page.selectOption('#periodSel', '1');
   // Shift_JIS の CSV
   fs.writeFileSync(path.join(tmp, 'sjis.csv'), Buffer.from([0x94,0xd4,0x8d,0x86,0x2c,0x8e,0x81,0x96,0xbc,0x0a,0x31,0x2c,0x82,0xa0,0x0a]));
   await page.click('[data-tab=roster]'); await page.setInputFiles('#rosterFile', path.join(tmp, 'sjis.csv')); await page.waitForTimeout(200);
@@ -264,5 +286,5 @@ console.log('計算のテスト OK');
 })().catch(e => { console.error(e); process.exit(1); });
 const html = fs.readFileSync(index, 'utf8');
 const vers = [...html.matchAll(/ver (\d+\.\d+\.\d+)/g)].map(m => m[1]);
-assert.deepStrictEqual(vers.slice(0, 3), ['0.5.0', '0.5.0', '0.5.0']); assert(html.includes('MIT License'));
+assert.deepStrictEqual(vers.slice(0, 3), ['0.6.0', '0.6.0', '0.6.0']); assert(html.includes('MIT License'));
 console.log('版の表記 OK');

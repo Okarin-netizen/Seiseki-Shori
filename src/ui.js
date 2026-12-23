@@ -66,6 +66,8 @@ let fileHandle = null;
 let fileName = '';
 let pasteLog = null;
 let checkFilter = '';
+let itemsOpen = false;
+const gradeClass = g => (!g ? 'gN' : g[0] === 'A' ? 'gA' : g[0] === 'C' ? 'gC' : '');
 let storageBroken = false;
 
 /* 表示の対象。classId が 'all' なら学年全体(cls() は null) */
@@ -101,11 +103,16 @@ function autosave() {
 }
 function changed() { unsaved = true; autosave(); }
 function showSaveState() {
+  $('#btnSave').className = unsaved || storageBroken ? 'primary' : '';
   $('#saveState').textContent = storageBroken ? '⚠ このブラウザに自動保存できません。こまめにファイルへ保存してください'
-    : unsaved ? '● このブラウザに自動保存済み。ファイルには未保存の変更があります'
+    : unsaved ? '● 自動保存済み・ファイルには未保存'
     : fileName ? `ファイル「${fileName}」に保存済み` : data.classes.length ? 'このブラウザに自動保存済み' : '';
 }
 
+function showTabs() {
+  const left = data.classes.length ? checkList().filter(x => !isChecked(x)).length : 0;
+  $('#tabs').innerHTML = TABS.map(([k, label]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${label}${k === 'check' && left ? `<span class="badge" title="未確認の人数">${left}</span>` : ''}</button>`).join('');
+}
 function render() {
   classId = isAll() ? 'all' : cls() ? cls().id : null;
   if (!periodList(data.settings).some(p => p.key === period) || (data.settings.terms === 2 && period === '3')) period = '1';
@@ -113,7 +120,7 @@ function render() {
   $('#subject').value = data.subject;
   const whole = data.classes.length > 1 ? `<option value="all"${isAll() ? ' selected' : ''}>学年全体</option>` : '';
   $('#classSel').innerHTML = data.classes.length ? whole + data.classes.map(x => `<option value="${x.id}"${x.id === classId ? ' selected' : ''}>${esc(x.name)}</option>`).join('') : '<option>(名簿なし)</option>';
-  $('#tabs').innerHTML = TABS.map(([k, label]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${label}</button>`).join('');
+  showTabs();
   const sample = data.isSample ? '<div class="alert">表示しているのは架空の見本データです。実際の名簿を入れる前に、「2 名簿」の下にある「すべて消して最初から」を押してください。</div>' : '';
   const scroll = [...document.querySelectorAll('.scroll')].map(e => [e.scrollLeft, e.scrollTop]);
   const guide = tab === 'roster' && (!data.classes.length || data.isSample) ? `<section><h2>はじめての手順</h2><ol><li>「1 設定」で観点と基準を学校に合わせる</li><li>「2 名簿」で名簿を読み込み、「3 得点」で項目と点を入れる</li><li>「4 要確認」を片づけて、「5 結果・書き出し」で校務に貼る</li></ol></section>` : '';
@@ -125,7 +132,7 @@ function render() {
 /* ---------- 設定 ---------- */
 function viewSettings() {
   const s = data.settings, g = GRADES[s.scale];
-  const vpRows = s.viewpoints.map(v => `<tr><td><input data-act="vpName" data-id="${v.id}" value="${esc(v.name)}" size="28"></td><td><button data-act="vpDel" data-id="${v.id}">削除</button></td></tr>`).join('');
+  const vpRows = s.viewpoints.map(v => `<tr><td><input data-act="vpName" data-id="${v.id}" value="${esc(v.name)}" size="28"></td><td><button class="danger" data-act="vpDel" data-id="${v.id}">削除</button></td></tr>`).join('');
   const head = g.slice(0, -1).map(x => `<th>${x} の下限</th>`).join('');
   let cutTable;
   if (s.basis === 'rate') {
@@ -141,10 +148,10 @@ function viewSettings() {
     }).join('') + `</table><p><button data-act="resetPoints">この期間を自動に戻す</button> <span class="note">基準点は期間ごとです(上の「期間」で切り替え)。空の欄は、その期間の満点に得点率の割合を掛けた点(薄い数字)を使います。「免」や空欄がある生徒は、同じ比率に換算します。</span></p>`;
   }
   const h = s.hyotei[s.scale];
-  return `
+  return `<div class="cols">
 <section><h2>観点</h2><table>${vpRows}</table><p><button data-act="vpAdd">観点を追加</button></p></section>
 <section><h2>段階と基準</h2>
-  <p class="alert">基準の数値と評定の換算は、アプリの初期値です。学校の基準に合わせてください。</p>
+  <p class="info">基準の数値と評定の換算は、アプリの初期値です。学校の基準に合わせてください。</p>
   <p><label><input type="radio" name="scale" data-act="scale" value="3"${s.scale === 3 ? ' checked' : ''}> 3段階(A・B・C)</label>
      <label><input type="radio" name="scale" data-act="scale" value="5"${s.scale === 5 ? ' checked' : ''}> 5段階(A○・A・B・C○・C)</label> <span class="note">C○は、Cより良く、Bに届かない段階です。</span></p>
   <p><label><input type="radio" name="basis" data-act="basis" value="rate"${s.basis === 'rate' ? ' checked' : ''}> 得点率で決める</label>
@@ -170,7 +177,7 @@ function viewSettings() {
 <section><h2>「要確認」の条件</h2>
   <p><label>境界まで <input type="number" data-act="near" value="${s.near}" style="width:4em"> % 以内</label>
      <label>得点のある項目が観点内の <input type="number" data-act="low" value="${s.low}" style="width:4em"> % 未満</label></p>
-</section>`;
+</section></div>`;
 }
 
 function methodSelect(act, value) {
@@ -237,24 +244,21 @@ ${plan.some(p => p.removed.length) ? `<div class="alert bad">次の生徒は新�
   const students = viewStudents();
   const table = students.length || c ? `<section><h2>${esc(viewName())} の生徒(${students.length}人)</h2>
 <p class="note">「保留」は自動判定をしません(上の「期間」ごとに設定します)。「飛ばす」は校務への転記用の表から外します。「気になる」は要確認の一覧に出します。</p>
-<div class="scroll"><table><tr>${classHead()}<th>番号</th><th>氏名</th><th>判定</th><th>校務への転記</th><th>気になる</th><th>メモ</th></tr>
-${students.map(s => `<tr>${classCell(s)}<td>${esc(s.no)}</td><td>${esc(s.name)}</td>${settingCells(s)}<td><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" size="30"></td></tr>`).join('')}
+<div class="scroll"><table><tr>${classHead()}<th>番号</th><th>氏名</th><th>この生徒の扱い(押すと切り替え)</th><th>メモ</th></tr>
+${students.map(s => `<tr>${classCell(s)}<td>${esc(s.no)}</td><td>${esc(s.name)}</td><td>${settingSelects(s)}</td><td><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" size="30"></td></tr>`).join('')}
 </table></div>
-${c ? '<p><button data-act="classRename">クラス名を変える</button> <button data-act="classDel">このクラスを削除</button></p>' : ''}</section>` : '';
+${c ? '<p><button data-act="classRename">クラス名を変える</button> <button class="danger" data-act="classDel">このクラスを削除</button></p>' : ''}</section>` : '';
   return `<section><h2>名簿を読み込む</h2>
 <p>スズキ校務などから出した CSV ファイルを選ぶか、Excel の表をコピーして下の欄に貼り付けます。組の列があれば、学年の全クラスを一度に読み込めます。</p>
 <p><input type="file" id="rosterFile" accept=".csv,.tsv,.txt"></p>
 <textarea id="paste" placeholder="番号&#9;氏名&#10;1&#9;見本 一郎"></textarea>
-<p><button data-act="pasteRead">貼り付けた内容を読む</button> <button data-act="sample">架空の見本データで試す</button></p>
+<p><button class="primary" data-act="pasteRead">貼り付けた内容を読む</button> <button data-act="sample">架空の見本データで試す</button></p>
 ${preview}</section>${table}
 <section><h2>データの整理</h2>
-<p><button data-act="newYear">新しい年度用のデータを作る(設定と名簿だけ残す)</button> <button data-act="wipe">すべて消して最初から</button></p>
+<p><button data-act="newYear">新しい年度用のデータを作る(設定と名簿だけ残す)</button> <button class="danger" data-act="wipe">すべて消して最初から</button></p>
 <p class="note">名簿、得点、設定は、このブラウザに自動保存され、次に開くと続きから使えます。ブラウザの履歴やデータを消すと自動保存も消えるので、区切りごとに「ファイルに保存」も使ってください。別のPCでは、そのファイルを「ファイルを開く」で読み込みます。共用のPCでは、ファイルに保存してから「すべて消して最初から」を押してください。</p></section>`;
 }
-const SETTINGS = [['hold', '判定', '自動', '保留'], ['skip', '転記', 'する', '飛ばす'], ['flag', '気になる', 'なし', 'あり']];
-const settingSelect = (s, [key, , a, b]) => `<select data-act="flagSel" data-key="${key}" data-id="${s.id}"><option value="0">${a}</option><option value="1"${(key === 'hold' ? stateOf(s).hold : s[key]) ? ' selected' : ''}>${b}</option></select>`;
-const settingCells = s => SETTINGS.map(x => `<td>${settingSelect(s, x)}</td>`).join('');
-const settingSelects = s => SETTINGS.map(x => `<div>${x[1]} ${settingSelect(s, x)}</div>`).join('');
+const settingSelects = s => [['hold', '保留'], ['skip', '飛ばす'], ['flag', '気になる']].map(([key, label]) => `<label class="chip"><input type="checkbox" data-act="flagSel" data-key="${key}" data-id="${s.id}"${(key === 'hold' ? stateOf(s).hold : s[key]) ? ' checked' : ''}>${label}</label>`).join('');
 
 function guessColumns(st) {
   const head = st.headerRow >= 0 ? st.rows[st.headerRow].map(x => x.replace(/\s/g, '')) : [];
@@ -325,36 +329,38 @@ function viewScores() {
   const orphan = data.items.some(i => !s.viewpoints.some(v => v.id === i.vp));
   const shown = shownItems(), isTerm = /^\d$/.test(period);
   const termOpts = sel => periodList(s).slice(0, s.terms).map(p => `<option value="${p.key}"${Number(p.key) === sel ? ' selected' : ''}>${p.label}</option>`).join('');
-  const itemRows = shown.map(i => `<tr><td><input data-act="itemName" data-id="${i.id}" value="${esc(i.name)}"></td><td><select data-act="itemTerm" data-id="${i.id}">${termOpts(i.term)}</select></td><td><select data-act="itemVp" data-id="${i.id}">${vpOpts(i.vp)}</select></td><td><input type="number" min="1" data-act="itemMax" data-id="${i.id}" value="${i.max}"></td><td><input type="number" min="0" step="0.5" data-act="itemWeight" data-id="${i.id}" value="${i.weight}"></td><td class="num">${fullPoints(i.vp) ? Math.round(i.max * i.weight / fullPoints(i.vp) * 100) + '%' : '—'}</td><td><button data-act="itemDel" data-id="${i.id}">削除</button></td></tr>`).join('');
-  const items = `<section><h2>${periodLabel(period)} の評価項目(全クラス共通)</h2>
+  const itemRows = shown.map(i => `<tr><td><input data-act="itemName" data-id="${i.id}" value="${esc(i.name)}"></td><td><select data-act="itemTerm" data-id="${i.id}">${termOpts(i.term)}</select></td><td><select data-act="itemVp" data-id="${i.id}">${vpOpts(i.vp)}</select></td><td><input type="number" min="1" data-act="itemMax" data-id="${i.id}" value="${i.max}"></td><td><input type="number" min="0" step="0.5" data-act="itemWeight" data-id="${i.id}" value="${i.weight}"></td><td class="num">${fullPoints(i.vp) ? Math.round(i.max * i.weight / fullPoints(i.vp) * 100) + '%' : '—'}</td><td><button class="danger" data-act="itemDel" data-id="${i.id}">削除</button></td></tr>`).join('');
+  const items = `<section><details id="items"${itemsOpen || !shown.length || orphan ? ' open' : ''}><summary><b>${periodLabel(period)} の評価項目(${shown.length}件)</b><span class="note">${s.viewpoints.map(v => `${esc(v.name)} ${shown.filter(i => i.vp === v.id).length}件`).join('、')}。押すと、項目の追加や満点・重みの変更ができます</span></summary>
 ${shown.length ? `<table><tr><th>項目名</th><th>学期</th><th>観点</th><th>満点</th><th>重み(0は参考で数えない)</th><th>観点の中で占める割合</th><th></th></tr>${itemRows}</table>` : '<p class="note">テストや提出物などを1つずつ追加します。</p>'}
 ${orphan ? '<div class="alert bad">観点が決まっていない項目があります。観点を選び直してください。</div>' : ''}
-<p>${isTerm ? '<button data-act="itemAdd">項目を追加</button>' : '<span class="note">項目を追加するときは、上の「期間」で学期を選んでください。</span>'}</p></section>`;
+<p>${isTerm ? '<button data-act="itemAdd">項目を追加</button>' : '<span class="note">項目を追加するときは、上の「期間」で学期を選んでください。</span>'}</p></details></section>`;
   if (!data.classes.length) return items + '<section>先に「2 名簿」で名簿を読み込んでください。</section>';
   if (!shown.length || !s.viewpoints.length) return items;
   const cols = columnsOfItems();
   const opts = sel => cols.map((i, n) => `<option value="${n}"${n === sel ? ' selected' : ''}>${esc(i.name)}</option>`).join('');
   return items + `<section><h2>${esc(viewName())} の得点(${periodLabel(period)})</h2>
 ${partialNote()}${missingSetup()}${pasteReport()}
-<p class="note">数字、0、「免」(欠席などで分母から外す。ex でも可)を入れます。空欄は未入力です。Excel の範囲はセルに貼り付けられます。Enter で下へ移ります。</p>
+<details><summary class="note">入れ方: 数字、0、「免」(欠席などで分母から外す)。Excel の範囲も貼り付けられます。押すと、まとめて「免」にできます</summary>
 <p>まとめて「免」: <select id="exStudent">${students.map(x => `<option value="${x.id}">${esc(fullName(x))}</option>`).join('')}</select> の
- <select id="exFrom">${opts(0)}</select> から <select id="exTo">${opts(cols.length - 1)}</select> までの空欄を <button data-act="exRange">「免」にする</button></p>
-<div class="scroll"><table id="grid"><tr>${classHead()}<th>番号</th><th>氏名</th>
-${cols.map(i => `<th>${esc(i.name)}<br><span class="note">${isTerm ? '' : periodLabel(String(i.term)) + ' '}${esc(vpName(i.vp))} /${i.max}</span></th>`).join('')}
-${s.viewpoints.map(v => `<th>${esc(v.name)}<br><span class="note">評価</span></th>`).join('')}<th>評定案</th></tr>
-${students.map((st, r) => `<tr data-row="${st.id}">${classCell(st)}<td>${esc(st.no)}</td><td>${esc(st.name)}${stateOf(st).hold ? ' <span class="tag hold">保留</span>' : ''}${st.skip ? ' <span class="tag skip">飛ばす</span>' : ''}</td>
-${cols.map((i, n) => { const v = st.scores[i.id]; return `<td class="${v === '免' ? 'ex' : v === undefined || v === '' ? 'blank' : ''}"><input class="score" data-r="${r}" data-c="${n}" data-item="${i.id}" data-id="${st.id}" value="${esc(v ?? '')}"></td>`; }).join('')}
+ <select id="exFrom">${opts(0)}</select> から <select id="exTo">${opts(cols.length - 1)}</select> までの空欄を <button data-act="exRange">「免」にする</button></p></details>
+<div class="scroll tall" style="margin-top:8px"><table id="grid"><thead><tr><th class="who" rowspan="2">${isAll() ? '組 ' : ''}番号 氏名</th>
+${s.viewpoints.map(v => { const n = cols.filter(i => i.vp === v.id).length; return n ? `<th class="end" colspan="${n}">${esc(v.name)}</th>` : ''; }).join('')}<th colspan="${s.viewpoints.length + 1}">評価</th></tr>
+<tr>${cols.map((i, n) => `<th class="${lastOfVp(cols, n)}">${esc(i.name)}<br><span class="note">${isTerm ? '' : periodLabel(String(i.term)) + ' '}/${i.max}</span></th>`).join('')}
+${s.viewpoints.map(v => `<th><b>${esc(v.name)}</b></th>`).join('')}<th><b>評定案</b></th></tr></thead>
+${students.map((st, r) => `<tr data-row="${st.id}"><td class="who">${esc(fullName(st))}${stateOf(st).hold ? ' <span class="tag hold">保留</span>' : ''}${st.skip ? ' <span class="tag skip">飛ばす</span>' : ''}</td>
+${cols.map((i, n) => { const v = st.scores[i.id]; return `<td class="in ${lastOfVp(cols, n)} ${v === '免' ? 'ex' : v === undefined || v === '' ? 'blank' : ''}"><input class="score" data-r="${r}" data-c="${n}" data-item="${i.id}" data-id="${st.id}" value="${esc(v ?? '')}"></td>`; }).join('')}
 ${gradeCells(st)}</tr>`).join('')}
 </table></div></section>`;
 }
+const lastOfVp = (cols, n) => (!cols[n + 1] || cols[n + 1].vp !== cols[n].vp ? 'end' : '');
 function gradeCells(st) {
   const r = ev(st);
   return data.settings.viewpoints.map(v => {
     const x = r.vp[v.id];
     const tip = x.stats.rate === null ? '得点なし' : `${x.stats.got}/${x.stats.full}点`;
-    const sub = [x.stats.rate === null ? '' : `${x.stats.rate.toFixed(1)}%`, x.stats.missing && !stateOf(st).hold ? '<span class="tag">未入力あり</span>' : ''].filter(Boolean).join(' ');
-    return `<td class="g calc" title="${tip}">${x.grade || '—'}${x.override ? '*' : ''}<div class="rate">${sub}</div></td>`;
-  }).join('') + `<td class="g calc">${r.hyotei || '—'}${r.hyoteiOverride ? '*' : ''}</td>`;
+    const sub = [x.stats.rate === null ? '' : `${x.stats.rate.toFixed(1)}%`, x.stats.missing && !stateOf(st).hold ? '<span class="tag">未入力</span>' : ''].filter(Boolean).join(' ');
+    return `<td class="g calc ${gradeClass(x.grade)}" title="${tip}">${x.grade || '—'}${x.override ? '*' : ''}<div class="rate">${sub}</div></td>`;
+  }).join('') + `<td class="g calc ${r.hyotei ? '' : 'gN'}">${r.hyotei || '—'}${r.hyoteiOverride ? '*' : ''}</td>`;
 }
 function pasteReport() {
   if (!pasteLog) return '';
@@ -378,7 +384,7 @@ function refreshRow(st) {
   tr.querySelectorAll('input.score').forEach(inp => {
     const v = st.scores[inp.dataset.item];
     inp.value = v ?? '';
-    inp.parentElement.className = v === '免' ? 'ex' : v === undefined ? 'blank' : '';
+    const td = inp.parentElement; td.classList.toggle('ex', v === '免'); td.classList.toggle('blank', v === undefined);
   });
   tr.querySelectorAll('td.calc').forEach(td => td.remove());
   tr.insertAdjacentHTML('beforeend', gradeCells(st));
@@ -408,10 +414,10 @@ function viewCheck() {
   const filter = `<p><label>理由で絞り込む <select data-act="checkFilter"><option value="">すべて(${whole.length}人)</option>${REASONS.filter(n => whole.some(x => x.reasons.includes(n))).map(n => `<option value="${n}"${n === checkFilter ? ' selected' : ''}>${n}(${whole.filter(x => x.reasons.includes(n)).length}人)</option>`).join('')}</select></label></p>`;
   return `<section><h2>${esc(viewName())} の要確認・${periodLabel(period)}(${whole.length}人、未確認 ${left}人)</h2>${partialNote()}${missingSetup()}
 <p class="note">保留、飛ばす、気になる、自動の印が付いた生徒が並びます。評価を選ぶと手で直せます。内容が変わると「確認済み」は外れます。保留や材料不足の生徒が先に並びます。</p>${HOWTO}${filter}
-${list.length ? `<div class="scroll"><table><tr><th>確認済み</th>${classHead()}<th>番号 氏名</th><th>理由</th><th>メモ / 直した理由</th>${data.settings.viewpoints.map(v => `<th>${esc(v.name)}</th>`).join('')}<th>評定</th></tr>
+${list.length ? `<div class="scroll"><table><tr><th>確認済み</th>${classHead()}<th>番号 氏名</th><th>扱い / 理由</th><th>メモ / 直した理由</th>${data.settings.viewpoints.map(v => `<th>${esc(v.name)}</th>`).join('')}<th>評定</th></tr>
 ${list.map(x => `<tr><td style="text-align:center"><input type="checkbox" data-act="checked" data-id="${x.st.id}"${isChecked(x) ? ' checked' : ''}></td>${classCell(x.st)}<td>${esc(x.st.no)} ${esc(x.st.name)}</td>
-<td class="why">${x.reasons.map(m => `<span class="tag${m === '保留' || m === '飛ばす' ? ' hold' : ''}">${m}</span>`).join(' ')}${settingSelects(x.st)}</td>
-<td class="memo"><input data-act="memo" data-id="${x.st.id}" value="${esc(x.st.memo)}" placeholder="メモ"><br><input data-act="reason" data-id="${x.st.id}" value="${esc(stateOf(x.st).reason)}" placeholder="直した理由"></td>${gradeSelects(x.st, x.r)}</tr>`).join('')}
+<td class="why">${settingSelects(x.st)}<br>${x.reasons.filter(m => !['保留', '飛ばす', '気になる'].includes(m)).map(m => `<span class="tag">${m}</span>`).join(' ')}</td>
+<td class="memo"><input data-act="memo" data-id="${x.st.id}" value="${esc(x.st.memo)}" placeholder="メモ"> <input data-act="reason" data-id="${x.st.id}" value="${esc(stateOf(x.st).reason)}" placeholder="直した理由"></td>${gradeSelects(x.st, x.r)}</tr>`).join('')}
 </table></div>` : '<p>確認が必要な生徒はいません。</p>'}</section>`;
 }
 
@@ -458,18 +464,19 @@ function transferSection(c) {
     unchecked ? `要確認でまだ確認していない生徒が ${unchecked}人います。` : '',
     missing.length ? `得点が未入力の生徒: ${who(missing)}。未入力は計算から外しているので、評価が実際と違うことがあります。` : '',
     empty.length ? `評価か評定が空欄のまま貼り付ける生徒: ${who(empty)}。校務側の同じ欄が空で上書きされないか確かめてください。` : ''
-  ].filter(Boolean).map(w => `<div class="alert">${w}</div>`).join('');
+  ].filter(Boolean);
   const names = st => `${esc(st.no)} ${esc(st.name)}`;
   const blocks = transferBlocks(c.students).map((b, i) => b.skip
     ? `<div class="skiprow">ここは飛ばす: ${names(b.student)}</div>`
     : `<div class="block"><button data-act="copyBlock" data-class="${c.id}" data-i="${i}">この区切りをコピー</button><span>${names(b.list[0])} 〜 ${names(b.list[b.list.length - 1])}(${b.list.length}行)</span></div>`).join('');
   return `<section data-class="${c.id}"><h2>${esc(c.name)} 校務への転記(${periodLabel(period)}${emptyTerms().length ? '・途中の結果' : ''})</h2>
-${warns}
+<div class="pair"><div>
 ${skipped.length ? `<div class="alert bad"><b>飛ばす生徒 ${skipped.length}人: ${who(skipped)}</b><br>校務の入力画面にこの生徒の行が残っている場合、まとめて貼ると以降の生徒に別の人の成績が入ります。その場合は下の「区切り」ごとに貼り付けてください。</div>` : ''}
-<p><button class="primary" data-act="copyAll" data-class="${c.id}"${cols.length && sent.length ? '' : ' disabled'}>${skipped.length ? `飛ばす生徒を外して ${sent.length}行をコピー` : `全員 ${sent.length}行をコピー`}</button> <span class="note">見出し・番号・氏名は含みません。並びは下の表と同じです。</span></p>
+${warns.length ? `<div class="before"><b>貼る前に確かめること</b><ul>${warns.map(w => `<li>${w}</li>`).join('')}</ul></div>` : ''}
+<p><button class="primary" data-act="copyAll" data-class="${c.id}"${cols.length && sent.length ? '' : ' disabled'}>${skipped.length ? `飛ばす生徒を外して ${sent.length}行をコピー` : `全員 ${sent.length}行をコピー`}</button> <span class="note">見出し・番号・氏名は含みません。並びは表と同じです。</span></p>
 ${skipped.length ? `<h3>区切りごとに貼る</h3>${blocks}` : ''}
-<div class="scroll"><table><tr><th>行</th><th>番号</th><th>氏名</th>${cols.map(x => `<th>${esc(x.label)}</th>`).join('')}${refTerms().map(t => `<th class="note">参考 ${periodLabel(String(t))}評定</th>`).join('')}</tr>
-${sent.map((x, i) => `<tr><td class="num">${i + 1}</td><td>${esc(x.st.no)}</td><td>${esc(x.st.name)}</td>${cols.map(col => `<td class="g">${cellValue(x.r, col.key)}</td>`).join('')}${refTerms().map(t => `<td class="note" style="text-align:center">${evaluatePeriod(x.st, data.items, data.settings, String(t)).hyotei || '—'}</td>`).join('')}</tr>`).join('')}</table></div>
+</div><div class="scroll"><table><tr><th>行</th><th>番号</th><th>氏名</th>${cols.map(x => `<th>${esc(x.label)}</th>`).join('')}${refTerms().map(t => `<th class="note">参考 ${periodLabel(String(t))}評定</th>`).join('')}</tr>
+${sent.map((x, i) => `<tr><td class="num">${i + 1}</td><td>${esc(x.st.no)}</td><td>${esc(x.st.name)}</td>${cols.map(col => `<td class="g ${col.key === 'h' ? (x.r.hyotei ? '' : 'gN') : gradeClass(cellValue(x.r, col.key))}">${cellValue(x.r, col.key)}</td>`).join('')}${refTerms().map(t => `<td class="note" style="text-align:center">${evaluatePeriod(x.st, data.items, data.settings, String(t)).hyotei || '—'}</td>`).join('')}</tr>`).join('')}</table></div></div>
 </section>
 `;
 }
@@ -574,7 +581,7 @@ const changeActions = {
   memo: el => { findStudent(el.dataset.id).memo = el.value; },
   reason: el => { editState(findStudent(el.dataset.id)).reason = el.value; },
   flagSel: el => {
-    const st = findStudent(el.dataset.id), on = el.value === '1';
+    const st = findStudent(el.dataset.id), on = el.checked;
     if (el.dataset.key === 'hold') editState(st).hold = on; else st[el.dataset.key] = on;
   },
   checkFilter: el => { checkFilter = el.value; return 'view'; },
@@ -674,6 +681,7 @@ const clickActions = {
   csvAll: () => download(`${data.subject || '成績'}_評定一覧.csv`, buildRatingsCsv(), 'text/csv')
 };
 
+document.addEventListener('toggle', e => { if (e.target.id === 'items') itemsOpen = e.target.open; }, true);
 document.addEventListener('click', e => {
   const t = e.target.closest('button');
   if (!t) return;
@@ -703,7 +711,7 @@ document.addEventListener('change', e => {
     const st = findStudent(el.dataset.id);
     const err = setScore(st, el.dataset.item, el.value);
     if (err) toast(err); else changed();
-    refreshRow(st);
+    refreshRow(st); showTabs();
     return;
   }
   if (el.id === 'subject') { data.subject = el.value; changed(); return; }
