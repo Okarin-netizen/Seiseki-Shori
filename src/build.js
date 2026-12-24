@@ -4,6 +4,7 @@ const build = () => read('template.html')
   .replace('//@@CORE', () => read('core.js'))
   .replace('//@@XLSX', () => read('xlsx.js'))
   .replace('//@@STORE', () => read('store.js'))
+  .replace('//@@LOCK', () => read('lock.js'))
   .replace('//@@REPORT', () => read('report.js'))
   .replace('//@@MERGE', () => read('merge.js'))
   .replace('//@@UI', () => read('ui.js'));

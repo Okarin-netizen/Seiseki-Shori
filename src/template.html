@@ -124,6 +124,7 @@ button.link{border:0;background:none;padding:0;color:var(--acc);text-decoration:
 tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .note{margin-left:4px}td.num b{font-weight:700}
 .paper{max-width:900px}.paper h3{break-after:avoid}.paper table{margin:4px 0}.paper .part{break-inside:avoid}.paper table.wide{width:100%}.paper th{white-space:normal}
 .verdict{margin:4px 0 0}.verdict b{font-size:17px}
+#passBox{border:1px solid var(--line);border-radius:8px;padding:16px 20px;width:min(520px,calc(100vw - 32px));color:var(--ink)}#passBox::backdrop{background:rgba(29,36,33,.45)}#passBox p{margin:8px 0}
 @page{size:A4;margin:12mm}
 @media print{
   header,footer,#toast,.noprint{display:none!important}
@@ -137,7 +138,7 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
 <body>
 <header>
   <div class="bar">
-    <h1>成績処理<span class="note">(試作版 ver 0.15.0)</span></h1>
+    <h1>成績処理<span class="note">(試作版 ver 0.16.0)</span></h1>
     <label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
     <label>教科 <input id="subject" size="6" placeholder="例: 数学"></label>
@@ -156,9 +157,10 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
 </header>
 <main id="main"></main>
 <footer class="note" style="text-align:center;padding:12px">
-<div>ver 0.15.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.16.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary style="cursor:pointer">更新履歴</summary>
 <table style="margin:8px auto;text-align:left">
+<tr><td>ver 0.16.0</td><td>2026-12-24</td><td>保存ファイルにパスワードを付けられるように。初めて保存するときと「別名で保存」のときに、付けるか付けないかを選ぶ。付けたファイルは暗号化され、このアプリでパスワードを入れないと開けない。パスワードを忘れると開けなくなる。先生ごとのファイルをまとめるときも使える。前の版のファイルもそのまま開ける</td></tr>
 <tr><td>ver 0.15.0</td><td>2026-12-24</td><td>保存ファイルを、このアプリ専用の「.seiseki」に変更。ほかのファイルと見分けやすくなる。前の版で保存した「.json」もそのまま開ける。「.json」を開いて「ファイルに保存」すると同じファイルに上書きし、「別名で保存」すると「.seiseki」になる</td></tr>
 <tr><td>ver 0.14.0</td><td>2026-12-24</td><td>先生ごとに入れたファイルを、1つにまとめられるように(「データと控え」)。集めたファイルをまとめて選ぶと、クラスごとに何個の点が入るかを確かめられる。点が食い違う所は自動で決めず、どちらを使うか先生が選ぶ。保留・手直し・メモなども一緒にまとめる</td></tr>
 <tr><td>ver 0.13.0</td><td>2026-12-24</td><td>「3 得点」の表で、矢印キーを使って上下左右のマスへ移れるように。これまでは上下だけだった。表の端では止まる。移った先のマスが、固定した見出しや氏名の下に隠れないようにした</td></tr>
@@ -187,6 +189,9 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
 </script>
 <script id="store">
 //@@STORE
+</script>
+<script id="lock">
+//@@LOCK
 </script>
 <script id="report">
 //@@REPORT

@@ -172,7 +172,9 @@ async function readMergeFiles(list) {
   const state = { book: data.id, files: [], bad: [], ok: {}, choice: {} };
   for (const f of list) {
     try {
-      const d = normalize(JSON.parse(await f.text())), same = state.files.filter(x => x.name === f.name).length;
+      const got = await readSaved(f);
+      if (!got) { state.bad.push({ label: f.name, why: 'パスワードを入れなかったので、開いていません' }); continue; }
+      const d = got.next, same = state.files.filter(x => x.name === f.name).length;
       state.files.push({ name: f.name, label: baseName(f.name) + (same ? `(${same + 1})` : ''), d });
     } catch (e) { state.bad.push({ label: f.name, why: 'このアプリの保存ファイルとして読めません' }); }
   }

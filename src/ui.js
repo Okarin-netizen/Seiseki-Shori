@@ -1046,6 +1046,9 @@ ${viewMerge()}
 <p class="note">変更している間は約10分ごとに、大きな操作では直前に、控えが自動で残ります。残るのは新しい20回分と、それより前は1日1回分(10日分)までです。容量が足りないときは、古い控えから消えます。戻したあとでも、戻す前の状態にまた戻せます。</p>
 ${snaps.length ? `<div class="scroll" style="max-height:50vh"><table><tr><th>日時</th><th>控えの内容</th><th>生徒</th><th>得点</th><th></th></tr>
 ${snaps.map(s => `<tr><td>${timeText(s.meta.at)}</td><td>${esc(s.meta.label)}</td>${count(s.meta)}<td><button data-act="snapOpen" data-key="${esc(s.key)}">この状態に戻す</button></td></tr>`).join('')}</table></div>` : '<p>まだ控えがありません。</p>'}</section>
+<section><h2>ファイルのパスワード</h2>
+<p class="note">「ファイルに保存」を初めて押したときに、パスワードを付けるか付けないかを選べます。2回目からは同じ選び方で上書きします。変えるときや外すときは「別名で保存」を押してください。前に保存したファイルは、前のパスワードのまま残ります。ページを開き直したあとは、もう一度聞きます。</p>
+<p class="note">パスワードで守られるのは保存したファイルだけです。このブラウザに残る控え、CSV、印刷したものは守られません。ブラウザに「パスワードを保存しますか」と出たら、共用のPCでは保存しないでください。</p></section>
 <section><h2>このブラウザから消す</h2>
 <p class="note">データと控えは、このブラウザに自動で残り、次に開くと続きから使えます。ブラウザの履歴やデータを消すと控えも消えるので、区切りごとに「ファイルに保存」も使ってください。別のPCでは、そのファイルを「ファイルを開く」で読み込みます。共用のPCでは、ファイルに保存してから下のボタンを押し、タブを閉じてください。</p>
 <p><button class="danger" data-act="wipe">すべて消して最初から</button></p></section>`;
@@ -1254,6 +1257,7 @@ const clickActions = {
   wipe: () => {
     if (!confirm('このブラウザにある、すべての年度・学年のデータと控えを消しますか?保存したファイルは残ります。')) return;
     eraseKeys([...storeKeys(BOOK), ...storeKeys(SNAP), LAST, LEGACY], 'すべて消しました。', true);
+    locks.clear(); knownPass.clear();
   },
   snapOpen: el => { const s = readEntry(el.dataset.key); if (s) restore(s.json); },
   itemAdd: () => { data.items.push({ id: uid('i'), name: `項目${data.items.length + 1}`, vp: data.settings.viewpoints[0] ? data.settings.viewpoints[0].id : '', max: 100, weight: 1, term: Number(period) || 1 }); changed(); },
@@ -1435,7 +1439,7 @@ function putScore(st, item, value) {
 }
 
 /* Edge と Chrome では同じファイルに上書きする。使えないブラウザではダウンロードになる */
-/* 保存は専用の .seiseki(中身は JSON)。ver 0.14 までの .json も開ける。種類を application/json にすると、保存の候補に .json が混ざる */
+/* 保存は専用の .seiseki(中身は JSON。パスワードつきは lock.js の形)。ver 0.14 までの .json も開ける。種類を application/json にすると、保存の候補に .json が混ざる */
 const FILE_EXT = '.seiseki', FILE_MIME = 'application/x-seiseki';
 const SAVE_TYPES = [{ description: '成績データ', accept: { [FILE_MIME]: [FILE_EXT] } }];
 const OPEN_TYPES = [{ description: '成績データ', accept: { [FILE_MIME]: [FILE_EXT], 'application/json': ['.json'] } }];
@@ -1445,28 +1449,41 @@ const suggestedName = () => fileLabel(today()) + FILE_EXT;
 async function saveFile(asNew) {
   const blank = [['year', '年度'], ['grade', '学年'], ['subject', '教科']].filter(([k]) => !data[k].trim());
   if (blank.length && !confirm(`${blank.map(x => x[1]).join('・')}が空欄です。ファイル名に入らないので、他のデータと取り違えるかもしれません。このまま保存しますか?`)) return $('#' + blank[0][0]).focus();
-  const json = JSON.stringify(data), id = data.id, old = handles.get(id);
-  let name = '';
+  const id = data.id, old = handles.get(id);
+  let pass = locks.get(id);
+  if (pass === undefined || asNew) {
+    if (!canLock()) { if (!confirm('このブラウザでは、ファイルにパスワードを付けられません。パスワードなしで保存しますか?')) return; pass = ''; }
+    else pass = await askNewPass(pass);
+    if (pass === null) return;
+    if (data.id !== id) return toast('別のデータに変わったので、保存しませんでした。もう一度押してください。');
+  }
+  const json = JSON.stringify(data);
+  let name = '', text = json;
+  /* 暗号化できなかったときに、パスワードなしのまま書き出さない */
+  if (pass) try { text = await lockText(json, pass); } catch (e) { return toast('パスワードを付けられなかったので、保存しませんでした。'); }
   if (window.showSaveFilePicker) {
     try {
       const handle = !asNew && old ? old : await window.showSaveFilePicker({ suggestedName: fileName ? baseName(fileName) + FILE_EXT : suggestedName(), types: SAVE_TYPES });
       const w = await handle.createWritable();
-      await w.write(json); await w.close();
+      await w.write(text); await w.close();
       handles.set(id, handle); name = handle.name;
     } catch (e) {
       if (e.name === 'AbortError') return;
       handles.delete(id);
     }
   }
-  if (!name) { name = suggestedName(); download(name, json, FILE_MIME); }
+  if (!name) { name = suggestedName(); download(name, text, FILE_MIME); }
+  locks.set(id, pass); if (pass) knownPass.add(pass);
   if (data.id === id) { fileName = name; unsaved = json !== JSON.stringify(data); autosave(); }
-  toast(`「${name}」に保存しました。`);
+  toast(`「${name}」に${pass ? 'パスワードを付けて' : 'パスワードなしで'}保存しました。`);
 }
 async function openData(file, handle) {
   try {
-    const next = normalize(JSON.parse(await file.text()));
+    const got = await readSaved(file);
+    if (!got) return;
     if (unsaved && storageBroken && !confirm('ファイルに保存していない変更は失われます。開きますか?')) return;
-    if (!adopt(next, file.name, handle, true, 'ファイルを開く操作')) return;
+    if (!adopt(got.next, file.name, handle, true, 'ファイルを開く操作')) return;
+    if (got.pass) locks.set(data.id, got.pass); else locks.delete(data.id);
     render(); toast('ファイルを開きました。');
   } catch (err) { toast('開けませんでした: ' + err.message); }
 }

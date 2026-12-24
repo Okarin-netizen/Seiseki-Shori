@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
   const books = p => p.evaluate(() => listBooks().map(b => b.meta.title).sort());
   const snaps = p => p.evaluate(() => snapKeys(data.id).map(k => readEntry(k).meta.label));
   const roster = async (p, text) => { await p.click('[data-tab=roster]'); await p.fill('#paste', text); await p.click('[data-act=pasteRead]'); await p.click('[data-act=impRun]'); };
-  const save = async (p, name) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#btnSave')]); const to = path.join(tmp, name); await d.saveAs(to); return [to, d.suggestedFilename()]; };
+  const save = async (p, name) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#btnSave').then(() => p.evaluate(() => { const b = document.querySelector('#passPlain'); if (b) b.click(); }))]); const to = path.join(tmp, name); await d.saveAs(to); return [to, d.suggestedFilename()]; };
 
   // 元に戻す、控えの一覧
   let ctx = await newCtx(), page = await open(ctx);
