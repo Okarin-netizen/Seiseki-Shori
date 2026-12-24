@@ -101,7 +101,7 @@ const { chromium } = require('playwright');
     await page.goto(url);
     return page;
   };
-  const save = async (page, name) => { const [d] = await Promise.all([page.waitForEvent('download'), page.click('#btnSave')]); const to = path.join(tmp, name); await d.saveAs(to); return to; };
+  const save = async (page, name) => { const [d] = await Promise.all([page.waitForEvent('download'), page.click('#btnSave').then(() => page.evaluate(() => { const b = document.querySelector('#passPlain'); if (b) b.click(); }))]); const to = path.join(tmp, name); await d.saveAs(to); return to; };
   const fill = async (page, name, col, v) => {
     const id = await page.evaluate(n => allStudents(data).find(s => s.name === n).id, name), box = page.locator(`input.score[data-id="${id}"]`).nth(col);
     await box.fill(v); await box.press('Tab'); await page.waitForTimeout(30);
