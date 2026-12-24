@@ -112,7 +112,7 @@ const { chromium } = require('playwright');
   await page.locator('#grid tr[data-row]').nth(13).locator('input.score').first().press('Tab');
   await page.screenshot({ path: path.join(tmp, 'all-scores.png') });
   await page.click('[data-tab=check]');
-  assert((await page.textContent('#main')).includes('学年全体 の要確認'));
+  assert((await page.textContent('#main')).includes('学年全体の要確認'));
   await page.click('[data-tab=result]');
   assert.strictEqual(await page.locator('[data-act=copyAll]').count(), 2);
   await page.locator('[data-act=copyAll]').nth(1).click(); await page.waitForTimeout(200);
@@ -189,6 +189,11 @@ const { chromium } = require('playwright');
   assert(said.includes('Excel'));
   // 要確認の絞り込みと、1366 の幅
   await page.setViewportSize({ width: 1366, height: 768 });
+  // 学校のパソコンの広さで、得点の表が画面の上のほうから始まり、横にはみ出さない
+  const back = await page.evaluate(() => tab); await page.click('[data-tab=scores]');
+  const place = await page.evaluate(() => ({ top: $('#grid').getBoundingClientRect().top + scrollY, wide: document.documentElement.scrollWidth }));
+  assert(place.top < 310, `得点の表が下がりすぎ: ${place.top}`); assert(place.wide <= 1366, `横にはみ出し: ${place.wide}`);
+  await page.click(`[data-tab=${back}]`);
   await page.selectOption('#classSel', 'all'); await page.click('[data-tab=check]');
   assert((await page.locator('td.why').first().textContent()).includes('保留'));
   assert(await page.locator('#main .scroll').evaluate(e => e.scrollWidth <= e.clientWidth), '要確認の表が横にはみ出す');
