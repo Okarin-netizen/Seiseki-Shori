@@ -23,8 +23,8 @@ function trialSettings() {
 }
 function viewStats() {
   const s = data.settings, dist = (list, settings = s) => distribution(list, data.items, settings, period);
-  const everyone = allStudents(data);
-  const groups = [...data.classes.map(c => ({ name: c.name, list: c.students })), ...(data.classes.length > 1 ? [{ name: '学年全体', list: everyone, sum: true }] : [])].map(g => ({ ...g, d: dist(g.list) }));
+  const view = gradeView(), everyone = view.classes.flatMap(c => c.students);
+  const groups = [...view.classes.map(c => ({ name: c.name, list: c.students })), ...(view.classes.length > 1 ? [{ name: view.label, list: everyone, sum: true }] : [])].map(g => ({ ...g, d: dist(g.list) }));
   const table = col => {
     const keys = gradeKeys(col.key);
     return `<div><h3>${esc(col.label)}</h3><table data-dist="${col.key}"><tr><th>クラス</th>${keys.map(k => `<th>${k}</th>`).join('')}<th>空欄</th></tr>${groups.map(g => {
@@ -54,7 +54,7 @@ function viewTrial(everyone, dist) {
 <p>${byRate ? g.slice(0, -1).map((x, i) => `<label>${x} の下限 ${input('rate', i)} %</label>`).join('') : '<span class="note">得点の合計で決める設定なので、ここで試せるのは評定の範囲だけです。基準点は「1 設定」で変えます。</span>'}</p>
 <p>評定の下限(評価の点の合計): ${[5, 4, 3, 2].map((x, i) => `<label>${x} ${input('h', i)}</label>`).join('')}</p>
 ${bad ? '<div class="alert bad">左から順に小さくなる数値を入れてください。観点の数を変えたときは、先に「1 設定」で評定の範囲を直してください。</div>' : ''}
-${then ? `<div class="scroll"><table id="trialResult">${columns().map(row).join('')}</table></div><p class="note">${data.classes.length > 1 ? '学年全体' : '全員'}の人数です。手で直した評価は変わりません。</p>` : ''}
+${then ? `<div class="scroll"><table id="trialResult">${columns().map(row).join('')}</table></div><p class="note">${data.classes.length > 1 ? esc(gradeView().label) : '全員'}の人数です。手で直した評価は変わりません。</p>` : ''}
 ${same ? '' : `<p>${then ? '<button data-act="trialApply">この基準に変える</button> ' : ''}<button data-act="trialReset">今の基準に戻す</button>${then ? ' <span class="note">すべての期間の評価に効きます。</span>' : ''}</p>`}</details></section>`;
 }
 
@@ -113,7 +113,7 @@ function hyoteiText(r) {
 /* ---------- 成績一覧(印刷用) ---------- */
 function viewList() {
   const s = data.settings, refs = refTerms();
-  return `<section class="noprint"><button class="primary" data-act="print">${isAll() ? '全クラスを印刷' : `${esc(viewName())}を印刷`}</button> <span class="note">A4の縦で、クラスごとに分かれます。* は手で直した評価です。メモは載りません。</span>${missingSetup()}</section>
+  return `<section class="noprint"><button class="primary" data-act="print">${isAll() && wholes().length < 2 ? '全クラスを印刷' : `${esc(viewName())}を印刷`}</button> <span class="note">A4の縦で、クラスごとに分かれます。* は手で直した評価です。メモは載りません。</span>${missingSetup()}</section>
 ${viewClasses().map(c => `<section class="paper"><h2>${paperTitle('成績一覧')} ${esc(c.name)}</h2>${partialNote()}
 <table class="wide"><thead><tr><th>番号</th><th>氏名</th>${s.viewpoints.map(v => `<th colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th>${periodLabel(String(t))}<br>評定</th>`).join('')}<th>${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th>備考</th></tr></thead>
 ${c.students.map(st => {

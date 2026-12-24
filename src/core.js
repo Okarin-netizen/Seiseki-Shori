@@ -270,7 +270,7 @@ function matchRoster(oldList, incoming) {
 
 /* 学年と組の欄から組の名前を作る。grade は学年の列(なければ '')、multi は学年が2つ以上あるとき */
 function splitClass(grade, klass) {
-  let g = String(grade || '').normalize('NFKC').trim().replace(/年$/, '');
+  let g = String(grade || '').normalize('NFKC').trim().replace(/^(?:第|中)?(\d+)(?:学年|年)?$/, '$1').replace(/年$/, '');
   let k = String(klass || '').normalize('NFKC').trim();
   const m = k.match(/^(\d+)\s*年\s*(\d+)\s*組?$/);
   if (m) { g = m[1]; k = m[2]; }
@@ -280,6 +280,17 @@ function classLabel({ g, k }, multi) {
   if (g && !/^\d+$/.test(g)) return k.includes(g) ? k : g + k; /* 特別支援など、学年が数字でない行 */
   if (!/^\d+$/.test(k)) return k;
   return `${multi && g ? `${Number(g)}年` : ''}${Number(k)}組`;
+}
+
+/* 組の名前の頭にある学年('2年1組' '2-1' → '2')。なければ '' */
+const gradeOfClass = name => (String(name).normalize('NFKC').match(/^(\d)\s*(?:年|-)/) || [])[1] || '';
+/* 「全体」で選べるまとまり。学年が2つ以上入ったデータでは学年ごとに分け、「全学年」は学年が「複数学年」のときだけ出す */
+function wholeViews(classes, grade) {
+  if (classes.length < 2) return [];
+  const grades = [...new Set(classes.map(c => gradeOfClass(c.name)).filter(Boolean))].sort();
+  if (grades.length < 2) return [{ key: 'all', label: '学年全体', classes }];
+  const list = grades.map(g => ({ key: 'all' + g, label: `${g}年全体`, classes: classes.filter(c => gradeOfClass(c.name) === g) }));
+  return grade === '複数学年' ? [{ key: 'all', label: '全学年', classes }, ...list] : list;
 }
 
 /* 学籍番号は 学年+組+出席番号2けた(2年1組5番 → 2105)。10組以上ある学年は組も2けた。作れないときは '' */

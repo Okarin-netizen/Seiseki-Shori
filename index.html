@@ -137,7 +137,7 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
 <body>
 <header>
   <div class="bar">
-    <h1>成績処理<span class="note">(試作版 ver 0.11.0)</span></h1>
+    <h1>成績処理<span class="note">(試作版 ver 0.11.1)</span></h1>
     <label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
     <label>教科 <input id="subject" size="6" placeholder="例: 数学"></label>
@@ -155,9 +155,10 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
 </header>
 <main id="main"></main>
 <footer class="note" style="text-align:center;padding:12px">
-<div>ver 0.11.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.11.1 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary style="cursor:pointer">更新履歴</summary>
 <table style="margin:8px auto;text-align:left">
+<tr><td>ver 0.11.1</td><td>2026-12-24</td><td>「学年全体」に全校の生徒が出る不具合を修正。全学年が入った名簿では、取り込む学年を選ぶ。すでに全学年を取り込んだデータでは、「1年全体」「2年全体」のように学年ごとに分けて表示。名簿の「学年の列」も選べるように</td></tr>
 <tr><td>ver 0.11.0</td><td>2026-12-24</td><td>「5 結果・書き出し」に3つの画面を追加。「分布と平均」は、評価と評定の人数と割合、項目ごとの平均点をクラス別と学年全体で出し、基準を変えたときの人数を試せる。「1人分の内訳」は、項目ごとの点から評価と評定が決まるまでを1枚にまとめて印刷できる(「4 要確認」の氏名からも開ける)。「成績一覧」は、クラスごとにA4で印刷できる。校務に貼ったあと、校務の表をコピーして貼ると、違うマスと1行ずれを知らせる「照らし合わせ」も追加</td></tr>
 <tr><td>ver 0.10.0</td><td>2026-12-24</td><td>電子採点システム君の採点表(CSV)から点を入れられるように。学籍番号で生徒を照らし合わせ、観点ごとの項目を満点つきで作る。合わない生徒、氏名の違い、欠席、変わる点は、入れる前に一覧で確かめられる。番号と氏名のある Excel や CSV も同じ手順で取り込める。評価項目は、ほかの学期から写す、テスト1回分をまとめて足す、順番を入れ替えることができるように</td></tr>
 <tr><td>ver 0.9.0</td><td>2026-12-24</td><td>前の状態に戻せるように。控えを時刻つきで何回分も残し、「データと控え」から戻せる。大きな操作の直後には「元に戻す」を表示。年度と学年の欄を足し、学年ごとのデータを切り替えられるように。同じデータを2つのタブで開いたら知らせ、内容をそろえる。得点率の表示を切り捨てに変更。外への通信を禁止する設定を追加。学年と調査書の評定は、「4 要確認」で各学期の評定を並べて見ながら、全員分を決められるように</td></tr>
@@ -446,7 +447,7 @@ function matchRoster(oldList, incoming) {
 
 /* 学年と組の欄から組の名前を作る。grade は学年の列(なければ '')、multi は学年が2つ以上あるとき */
 function splitClass(grade, klass) {
-  let g = String(grade || '').normalize('NFKC').trim().replace(/年$/, '');
+  let g = String(grade || '').normalize('NFKC').trim().replace(/^(?:第|中)?(\d+)(?:学年|年)?$/, '$1').replace(/年$/, '');
   let k = String(klass || '').normalize('NFKC').trim();
   const m = k.match(/^(\d+)\s*年\s*(\d+)\s*組?$/);
   if (m) { g = m[1]; k = m[2]; }
@@ -456,6 +457,17 @@ function classLabel({ g, k }, multi) {
   if (g && !/^\d+$/.test(g)) return k.includes(g) ? k : g + k; /* 特別支援など、学年が数字でない行 */
   if (!/^\d+$/.test(k)) return k;
   return `${multi && g ? `${Number(g)}年` : ''}${Number(k)}組`;
+}
+
+/* 組の名前の頭にある学年('2年1組' '2-1' → '2')。なければ '' */
+const gradeOfClass = name => (String(name).normalize('NFKC').match(/^(\d)\s*(?:年|-)/) || [])[1] || '';
+/* 「全体」で選べるまとまり。学年が2つ以上入ったデータでは学年ごとに分け、「全学年」は学年が「複数学年」のときだけ出す */
+function wholeViews(classes, grade) {
+  if (classes.length < 2) return [];
+  const grades = [...new Set(classes.map(c => gradeOfClass(c.name)).filter(Boolean))].sort();
+  if (grades.length < 2) return [{ key: 'all', label: '学年全体', classes }];
+  const list = grades.map(g => ({ key: 'all' + g, label: `${g}年全体`, classes: classes.filter(c => gradeOfClass(c.name) === g) }));
+  return grade === '複数学年' ? [{ key: 'all', label: '全学年', classes }, ...list] : list;
 }
 
 /* 学籍番号は 学年+組+出席番号2けた(2年1組5番 → 2105)。10組以上ある学年は組も2けた。作れないときは '' */
@@ -921,8 +933,8 @@ function trialSettings() {
 }
 function viewStats() {
   const s = data.settings, dist = (list, settings = s) => distribution(list, data.items, settings, period);
-  const everyone = allStudents(data);
-  const groups = [...data.classes.map(c => ({ name: c.name, list: c.students })), ...(data.classes.length > 1 ? [{ name: '学年全体', list: everyone, sum: true }] : [])].map(g => ({ ...g, d: dist(g.list) }));
+  const view = gradeView(), everyone = view.classes.flatMap(c => c.students);
+  const groups = [...view.classes.map(c => ({ name: c.name, list: c.students })), ...(view.classes.length > 1 ? [{ name: view.label, list: everyone, sum: true }] : [])].map(g => ({ ...g, d: dist(g.list) }));
   const table = col => {
     const keys = gradeKeys(col.key);
     return `<div><h3>${esc(col.label)}</h3><table data-dist="${col.key}"><tr><th>クラス</th>${keys.map(k => `<th>${k}</th>`).join('')}<th>空欄</th></tr>${groups.map(g => {
@@ -952,7 +964,7 @@ function viewTrial(everyone, dist) {
 <p>${byRate ? g.slice(0, -1).map((x, i) => `<label>${x} の下限 ${input('rate', i)} %</label>`).join('') : '<span class="note">得点の合計で決める設定なので、ここで試せるのは評定の範囲だけです。基準点は「1 設定」で変えます。</span>'}</p>
 <p>評定の下限(評価の点の合計): ${[5, 4, 3, 2].map((x, i) => `<label>${x} ${input('h', i)}</label>`).join('')}</p>
 ${bad ? '<div class="alert bad">左から順に小さくなる数値を入れてください。観点の数を変えたときは、先に「1 設定」で評定の範囲を直してください。</div>' : ''}
-${then ? `<div class="scroll"><table id="trialResult">${columns().map(row).join('')}</table></div><p class="note">${data.classes.length > 1 ? '学年全体' : '全員'}の人数です。手で直した評価は変わりません。</p>` : ''}
+${then ? `<div class="scroll"><table id="trialResult">${columns().map(row).join('')}</table></div><p class="note">${data.classes.length > 1 ? esc(gradeView().label) : '全員'}の人数です。手で直した評価は変わりません。</p>` : ''}
 ${same ? '' : `<p>${then ? '<button data-act="trialApply">この基準に変える</button> ' : ''}<button data-act="trialReset">今の基準に戻す</button>${then ? ' <span class="note">すべての期間の評価に効きます。</span>' : ''}</p>`}</details></section>`;
 }
 
@@ -1011,7 +1023,7 @@ function hyoteiText(r) {
 /* ---------- 成績一覧(印刷用) ---------- */
 function viewList() {
   const s = data.settings, refs = refTerms();
-  return `<section class="noprint"><button class="primary" data-act="print">${isAll() ? '全クラスを印刷' : `${esc(viewName())}を印刷`}</button> <span class="note">A4の縦で、クラスごとに分かれます。* は手で直した評価です。メモは載りません。</span>${missingSetup()}</section>
+  return `<section class="noprint"><button class="primary" data-act="print">${isAll() && wholes().length < 2 ? '全クラスを印刷' : `${esc(viewName())}を印刷`}</button> <span class="note">A4の縦で、クラスごとに分かれます。* は手で直した評価です。メモは載りません。</span>${missingSetup()}</section>
 ${viewClasses().map(c => `<section class="paper"><h2>${paperTitle('成績一覧')} ${esc(c.name)}</h2>${partialNote()}
 <table class="wide"><thead><tr><th>番号</th><th>氏名</th>${s.viewpoints.map(v => `<th colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th>${periodLabel(String(t))}<br>評定</th>`).join('')}<th>${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th>備考</th></tr></thead>
 ${c.students.map(st => {
@@ -1157,12 +1169,20 @@ let itemsOpen = false;
 const gradeClass = g => (!g ? 'gN' : g[0] === 'A' ? 'gA' : g[0] === 'C' ? 'gC' : '');
 let storageBroken = false;
 
-/* 表示の対象。classId が 'all' なら学年全体(cls() は null) */
-const isAll = () => classId === 'all' && data.classes.length > 1;
+/* 表示の対象。classId が 'all'(学年が混ざったデータでは 'all2' など)なら学年全体(cls() は null) */
+const wholes = () => wholeViews(data.classes, data.grade);
+function whole() {
+  if (!/^all\d?$/.test(classId || '')) return null;
+  const list = wholes();
+  return list.find(w => w.key === classId) || list.find(w => w.key === 'all' + data.grade[0]) || list[0] || null;
+}
+const isAll = () => !!whole();
+/* 今見ているクラスの学年の全クラス(分布と CSV に使う) */
+const gradeView = () => whole() || wholes().find(w => w.classes.includes(cls())) || { label: cls().name, classes: [cls()] };
 const cls = () => (isAll() ? null : data.classes.find(c => c.id === classId) || data.classes[0] || null);
-const viewClasses = () => (isAll() ? data.classes : cls() ? [cls()] : []);
+const viewClasses = () => (isAll() ? whole().classes : cls() ? [cls()] : []);
 const viewStudents = () => viewClasses().flatMap(c => c.students);
-const viewName = () => (isAll() ? '学年全体' : cls().name);
+const viewName = () => (isAll() ? whole().label : cls().name);
 const classOf = st => data.classes.find(c => c.students.includes(st));
 const classHead = () => (isAll() ? '<th>組</th>' : '');
 const classCell = st => (isAll() ? `<td>${esc(classOf(st).name)}</td>` : '');
@@ -1355,7 +1375,7 @@ function showTabs() {
   $('#tabs').innerHTML = TABS.map(([k, label]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${label}${k === 'check' && left ? `<span class="badge" title="未確認の人数">${left}</span>` : ''}</button>`).join('');
 }
 function render() {
-  classId = isAll() ? 'all' : cls() ? cls().id : null;
+  classId = isAll() ? whole().key : cls() ? cls().id : null;
   if (!periodList(data.settings).some(p => p.key === period) || (data.settings.terms === 2 && period === '3')) period = '1';
   $('#periodSel').innerHTML = periodList(data.settings).map(p => `<option value="${p.key}"${p.key === period ? ' selected' : ''}>${p.label}</option>`).join('');
   $('#subject').value = data.subject;
@@ -1363,8 +1383,8 @@ function render() {
   $('#grade').innerHTML = ['', ...GRADE_NAMES].map(g => `<option value="${g}"${g === data.grade ? ' selected' : ''}>${g || '—'}</option>`).join('');
   document.title = [titleParts(data).join(' '), '成績処理(試作版)'].filter(Boolean).join(' - ');
   showNotice();
-  const whole = data.classes.length > 1 ? `<option value="all"${isAll() ? ' selected' : ''}>学年全体</option>` : '';
-  $('#classSel').innerHTML = data.classes.length ? whole + data.classes.map(x => `<option value="${x.id}"${x.id === classId ? ' selected' : ''}>${esc(x.name)}</option>`).join('') : '<option>(名簿なし)</option>';
+  const wholeOpts = wholes().map(w => `<option value="${w.key}"${w.key === classId ? ' selected' : ''}>${w.label}</option>`).join('');
+  $('#classSel').innerHTML = data.classes.length ? wholeOpts + data.classes.map(x => `<option value="${x.id}"${x.id === classId ? ' selected' : ''}>${esc(x.name)}</option>`).join('') : '<option>(名簿なし)</option>';
   showTabs();
   const sample = data.isSample ? '<div class="alert">表示しているのは架空の見本データです。「2 名簿」で実際の名簿を読み込むと、見本は消えて入れかわります。</div>' : '';
   const scroll = [...document.querySelectorAll('.scroll')].map(e => [e.scrollLeft, e.scrollTop]);
@@ -1476,6 +1496,7 @@ function viewRoster() {
     const plan = importPlan();
     preview = `<h3>取り込む列を選ぶ</h3>
 <p><label>見出しの行 <select data-act="impHeader"><option value="-1">なし</option>${rows.slice(0, 10).map((r, i) => `<option value="${i}"${i === importState.headerRow ? ' selected' : ''}>${i + 1}行目 ${esc(r.filter(Boolean).slice(0, 3).join(' '))}</option>`).join('')}</select></label>
+ <label>学年の列 <select data-act="impGradeCol">${opts(importState.grade, 'なし')}</select></label>
  <label>学籍番号の列 <select data-act="impSid">${opts(importState.sid, 'なし(学年・組・番号から作る)')}</select></label>
  <label>番号(出席番号) <select data-act="impNo">${opts(importState.no, importState.sid >= 0 ? 'なし' : '')}</select></label>
  ${importState.grade < 0 && importState.sid < 0 ? `<label>学年(学籍番号を作るとき) <input data-act="impGrade" value="${esc(importState.gradeInput || '')}" size="2"></label>` : ''}
@@ -1484,7 +1505,7 @@ function viewRoster() {
  <label>組の列 <select data-act="impClass">${opts(importState.klass, 'なし')}</select></label>
  ${importState.klass < 0 ? `<label>クラス名 <input data-act="impClassName" value="${esc(importState.className)}" size="8"></label>` : ''}</p>
 <div class="scroll" style="max-height:200px"><table>${rows.slice(Math.max(0, importState.headerRow), Math.max(0, importState.headerRow) + 6).map(r => `<tr>${[...Array(width).keys()].map(i => `<td>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('')}</table></div>
-<ul>${plan.map(p => `<li>${esc(p.name)}: ${p.list.length}人${p.target ? `(引き継ぎ ${p.kept}人、追加 ${p.list.length - p.kept}人)` : '(新しいクラス)'}${p.dup.length ? ` <span class="tag">番号の重複: ${esc(p.dup.join(', '))}</span>` : ''}${p.dupSid.length ? ` <span class="tag">学籍番号の重複: ${esc(p.dupSid.join(', '))}</span>` : ''}</li>`).join('')}</ul>
+${gradePicker()}<ul>${plan.map(p => `<li>${esc(p.name)}: ${p.list.length}人${p.target ? `(引き継ぎ ${p.kept}人、追加 ${p.list.length - p.kept}人)` : '(新しいクラス)'}${p.dup.length ? ` <span class="tag">番号の重複: ${esc(p.dup.join(', '))}</span>` : ''}${p.dupSid.length ? ` <span class="tag">学籍番号の重複: ${esc(p.dupSid.join(', '))}</span>` : ''}</li>`).join('')}</ul>
 ${wrongGrade()}${plan.some(p => p.removed.length) ? `<div class="alert bad">次の生徒は新しい名簿にないため、得点と設定ごと消えます: ${plan.flatMap(p => p.removed.map(s => esc(p.name + ' ' + s.no + ' ' + s.name))).join('、')}<br><label><input type="checkbox" id="impOk"> 消えてよい</label></div>` : ''}
 <p><button class="primary" data-act="impRun">この内容で取り込む</button> <button data-act="impCancel">やめる</button></p>`;
   }
@@ -1501,23 +1522,39 @@ ${students.map(row).join('')}
 </table></div>
 <p class="addrow"><b>1人足す(転入など)</b> <label>学籍番号 <input id="addSid" size="6"></label> <label>番号 <input id="addNo" size="4"></label> <label>氏名 <input id="addName" size="14"></label> <label>組 <input id="addClass" list="classNames" value="${esc(c ? c.name : '')}" size="8"></label> <button data-act="stAdd">足す</button></p>${classList}
 <p><button data-act="rosterSave">名簿を CSV で保存(ほかの先生に配る)</button>${c ? ' <button data-act="classRename">クラス名を変える</button> <button class="danger" data-act="classDel">このクラスを削除</button>' : ''}</p></section>` : '';
+  const mixed = !importState && data.grade !== '複数学年' && wholes().length > 1 ? '<div class="alert">このデータには2つ以上の学年が入っています。「学年全体」は学年ごとに分けて出しますが、評価項目はすべての学年で共通です。学年ごとに別のテストを入れるときは、「データと控え」の「別の学年・教科のデータを作る」を押してから名簿を読み込み、取り込む学年を選んでください。</div>' : '';
   return `<section><h2>名簿を読み込む</h2>
 <p>スズキ校務などから出した CSV か Excel(.xlsx)のファイルを選ぶか、Excel の表をコピーして下の欄に貼り付けます。組の列があれば、学年の全クラスを一度に読み込めます。</p>
 <p><input type="file" id="rosterFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm"> <button data-act="template">名簿のひな形(Excel)をダウンロード</button></p>
 <textarea id="paste" placeholder="番号&#9;氏名&#10;1&#9;見本 一郎"></textarea>
 <p><button class="primary" data-act="pasteRead">貼り付けた内容を読む</button> <button data-act="sample">架空の見本データで試す</button></p>
-${preview}</section>${table}`;
+${mixed}${preview}</section>${table}`;
 }
-/* 名簿の学年が1つに決まるときだけ返す('2年' など) */
+/* 名簿の行の学年('2' など)。分からなければ '' */
+const rowGrade = c => (/^\d+$/.test(c.g) ? String(Number(c.g)) : gradeOfClass(c.k));
+const gradesIn = body => [...new Set(body.map(x => rowGrade(x.cls)).filter(Boolean))].sort();
+/* 取り込む学年。'all' は全部、'' は先生がまだ選んでいない */
+function pickedGrade(grades) {
+  if (grades.length < 2) return 'all';
+  if (importState.pick === 'all' || grades.includes(importState.pick)) return importState.pick;
+  if (data.isSample) return '';
+  return data.grade === '複数学年' ? 'all' : grades.find(g => `${g}年` === data.grade) || '';
+}
+/* 学年が2つ以上ある名簿で、どの学年を取り込むかを選ぶ */
+function gradePicker() {
+  const body = importBody(), grades = gradesIn(body);
+  if (grades.length < 2) return '';
+  const pick = pickedGrade(grades), lost = pick && pick !== 'all' ? body.filter(x => !rowGrade(x.cls)) : [];
+  const places = [...new Set(lost.map(x => classLabel(x.cls, false) || '(組なし)'))];
+  return `<div class="alert"><b>この名簿には${grades.map(g => g + '年').join('・')}の生徒が入っています。</b><br><label>取り込む学年 <select data-act="impPick"><option value="">選んでください</option>${[...grades.map(g => [g, `${g}年だけ`]), ['all', 'すべての学年(複数学年で1つのデータ)']].map(([v, t]) => `<option value="${v}"${v === pick ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>
+${lost.length ? `<div class="alert bad">学年が分からない${lost.length}人(${esc(places.join('、'))})は取り込みません。必要な生徒は、取り込んだあとに「1人足す」で足してください。</div>` : ''}`;
+}
+/* 名簿の学年が1つに決まるときだけ返す('2年' など)。すべての学年を選んだら '複数学年' */
 function importGrade() {
-  const st = importState, seen = new Set();
-  for (const r of st.rows.slice(st.headerRow + 1)) {
-    const { g } = splitClass(st.grade >= 0 ? r[st.grade] : '', st.klass >= 0 ? r[st.klass] : '');
-    if (/^\d+$/.test(g)) seen.add(`${Number(g)}年`);
-  }
-  if (!seen.size && st.gradeInput) seen.add(`${st.gradeInput}年`);
-  const [only] = seen;
-  return seen.size === 1 && GRADE_NAMES.includes(only) ? only : '';
+  const grades = gradesIn(importBody()), pick = pickedGrade(grades);
+  if (grades.length > 1) return pick === 'all' ? '複数学年' : pick && `${pick}年`;
+  const only = `${grades[0] || importState.gradeInput}年`;
+  return GRADE_NAMES.includes(only) ? only : '';
 }
 function wrongGrade() {
   const g = importGrade();
@@ -1535,7 +1572,7 @@ function guessColumns(st) {
   st.name = find(/氏名|名前|生徒名$|^姓$/, Math.min(1, st.rows[0].length - 1));
   st.name2 = find(/^名$/, -1);
   st.klass = find(/^(組|クラス|学級|学級名|クラス名|所属学級|在籍学級)$/, -1);
-  st.grade = find(/^学年$/, -1);
+  st.grade = find(/^(学年|年)$/, -1);
   st.moved = find(/^(転出|転出日|転出した日)$/, -1);
 }
 function startImport(text) { startRows(parseTable(text)); }
@@ -1564,14 +1601,19 @@ function readTableFile(file, done, fail, other) {
     done(parseTable(decodeBytes(buf)));
   });
 }
-function importPlan() {
-  const st = importState;
-  const get = (r, i) => (i >= 0 ? (r[i] || '').trim() : '');
-  const body = st.rows.slice(st.headerRow + 1).map(r => ({
+const cellAt = (r, i) => (i >= 0 ? (r[i] || '').trim() : '');
+function importBody() {
+  const st = importState, get = cellAt;
+  return st.rows.slice(st.headerRow + 1).map(r => ({
     r, name: [get(r, st.name), get(r, st.name2)].filter(Boolean).join(' '),
     cls: splitClass(get(r, st.grade), st.klass >= 0 ? get(r, st.klass) : st.className)
   })).filter(x => x.name);
-  const multi = new Set(body.map(x => x.cls.g).filter(g => /^\d+$/.test(g))).size > 1;
+}
+function importPlan() {
+  const st = importState, get = cellAt, everyRow = importBody(), grades = gradesIn(everyRow), pick = pickedGrade(grades);
+  const body = pick === 'all' ? everyRow : everyRow.filter(x => pick && rowGrade(x.cls) === pick);
+  /* 前に全学年を取り込んだデータでは「2年1組」の名前のまま合わせる。同じ生徒を二重に入れないため */
+  const multi = grades.length > 1 && (pick === 'all' || (!data.isSample && data.classes.some(c => /^\d年\d+組$/.test(c.name))));
   /* 学年の欄がないときは、画面で入れた学年を使う */
   const gradeOf = x => x.cls.g || (st.gradeInput || '');
   const wide = new Set(body.filter(x => Number(x.cls.k) >= 10).map(gradeOf));
@@ -1604,6 +1646,7 @@ function importPlan() {
   });
 }
 function runImport() {
+  if (!pickedGrade(gradesIn(importBody()))) return toast('「取り込む学年」を選んでください。');
   const plan = importPlan();
   if (!plan.length) return toast('氏名が入っている行がありません。列の選び方を確かめてください。');
   if (plan.some(p => p.removed.length) && !($('#impOk') || {}).checked) return toast('消える生徒がいます。「消えてよい」にチェックを入れるか、名簿を確かめてください。');
@@ -1616,7 +1659,7 @@ function runImport() {
     classId = c.id;
   }
   sortClasses();
-  if (plan.length > 1) classId = 'all';
+  if (plan.length > 1) classId = gradeView().key || classId;
   importState = null; changed(); render(); toast('名簿を取り込みました。');
 }
 
@@ -1812,7 +1855,7 @@ function runScores() {
   }
   const done = p.use.filter(m => m.cells.length);
   for (const m of done) for (const c of m.cells) m.student.scores[p.cols[c.n].itemId] = c.after;
-  if (cls() && !done.some(m => cls().students.includes(m.student))) classId = data.classes.length > 1 ? 'all' : classId;
+  if (!done.some(m => viewStudents().includes(m.student))) { classId = classOf(done[0].student).id; classId = gradeView().key || classId; }
   scoreImport = null; pasteLog = null; itemsOpen = false; changed();
   toast(`${done.length}人の点を取り込みました。`);
 }
@@ -1877,7 +1920,7 @@ function viewTransfer() {
 ${viewClasses().map(transferSection).join('')}
 <section><h2>一覧を CSV で書き出す</h2>
 <p><label><input type="checkbox" data-act="csvNotes"${csvNotes ? ' checked' : ''}> 生徒ごとの設定とメモの列も入れる</label></p>
-<p><button data-act="csv">${periodLabel(period)}の CSV(全クラス)を保存</button> <button data-act="csvAll">全期間の評定一覧 CSV を保存</button> <span class="note">Excel でそのまま開けます。飛ばす生徒も含みます。</span></p></section>`;
+<p><button data-act="csv">${periodLabel(period)}の CSV(${wholes().length > 1 ? esc(gradeView().label) : '全クラス'})を保存</button> <button data-act="csvAll">全期間の評定一覧 CSV を保存</button> <span class="note">Excel でそのまま開けます。飛ばす生徒も含みます。</span></p></section>`;
 }
 /* 学年と調査書で参考に並べる学期。計算に使わない学期も見せる */
 const refTerms = () => (/^\d$/.test(period) ? [] : periodTerms(data.settings, 'year'));
@@ -1927,7 +1970,7 @@ function buildCsv(withNotes) {
   const anyMoved = data.classes.some(c => c.students.some(s => s.moved));
   if (anyMoved) head.push('転出');
   const rows = [head];
-  for (const c of data.classes) for (const st of c.students) {
+  for (const c of gradeView().classes) for (const st of c.students) {
     const r = ev(st);
     const fixed = s.viewpoints.filter(v => r.vp[v.id].override).map(v => `${v.name}: ${r.vp[v.id].auto || '空欄'}→${r.vp[v.id].override}`);
     if (r.hyoteiOverride) fixed.push(`評定: ${r.hyoteiAuto || '空欄'}→${r.hyoteiOverride}`);
@@ -1946,7 +1989,7 @@ function buildRatingsCsv() {
   const periods = periodList(data.settings);
   const anyMoved = data.classes.some(c => c.students.some(s => s.moved));
   const rows = [['クラス', '学籍番号', '番号', '氏名', ...periods.map(p => p.label + ' 評定' + (emptyTerms(p.key).length ? '(途中)' : '')), ...(anyMoved ? ['転出'] : [])]];
-  for (const c of data.classes) for (const st of c.students) {
+  for (const c of gradeView().classes) for (const st of c.students) {
     rows.push([c.name, st.sid, st.no, st.name, ...periods.map(p => (st.moved ? '' : evaluatePeriod(st, data.items, data.settings, p.key).hyotei || '')), ...(anyMoved ? [st.moved ? '転出' : ''] : [])]);
   }
   return '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
@@ -2081,6 +2124,8 @@ const changeActions = {
   impName: el => { importState.name = Number(el.value); return 'view'; },
   impName2: el => { importState.name2 = Number(el.value); return 'view'; },
   impClass: el => { importState.klass = Number(el.value); return 'view'; },
+  impGradeCol: el => { importState.grade = Number(el.value); return 'view'; },
+  impPick: el => { importState.pick = el.value; return 'view'; },
   impSid: el => { importState.sid = Number(el.value); return 'view'; },
   impGrade: el => { importState.gradeInput = el.value.normalize('NFKC').trim(); return 'view'; },
   impClassName: el => { importState.className = el.value; return 'view'; },
@@ -2133,7 +2178,7 @@ const clickActions = {
         s.home = s.home || from.name;
         if (s.home === to.name) delete s.home;
         if (!from.students.length) data.classes = data.classes.filter(c => c !== from);
-        if (classId !== 'all') classId = to.id;
+        if (!isAll()) classId = to.id;
       }
     }
     editId = null; changed();
@@ -2148,7 +2193,7 @@ const clickActions = {
     if (!v) return false;
     const c = classNamed(v.cname);
     place(c.students, Object.assign(newStudent(v.no, v.name), { sid: v.sid }));
-    if (classId !== 'all') classId = c.id;
+    if (!isAll()) classId = c.id;
     changed(); toast(`${c.name} ${v.no} ${v.name} を足しました。`);
   },
   rosterSave: () => download(fileLabel('名簿', today()) + '.csv', buildRosterCsv(), 'text/csv'),
@@ -2284,7 +2329,7 @@ document.addEventListener('change', e => {
     if (y && !/^\d{4}$/.test(y)) { toast('年度は西暦4けたで入れてください(例: 2026)。'); render(); return; }
     data.year = y; changed(); render(); return;
   }
-  if (el.id === 'grade') { data.grade = el.value; changed(); render(); return; }
+  if (el.id === 'grade') { if (isAll()) classId = 'all'; data.grade = el.value; changed(); render(); return; }
   if (el.id === 'classSel') { classId = el.value; autosave(); render(); return; }
   if (el.id === 'periodSel') { period = el.value; autosave(); render(); return; }
   if (el.id === 'rosterFile' && el.files[0]) { readRosterFile(el.files[0]).finally(() => { el.value = ''; }); return; }

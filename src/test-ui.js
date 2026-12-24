@@ -251,6 +251,49 @@ const { chromium } = require('playwright');
   await page.click('[data-tab=data]'); await page.click('[data-act=wipe]');
   await page.setInputFiles('#rosterFile', meibo); await page.waitForTimeout(300); await page.click('[data-act=impRun]');
   assert((await classes()).flatMap(c => c[1]).includes('3見本 三郎(転出)')); assert((await sids()).includes('2103'));
+  // 全学年が入った名簿は、選んだ学年の生徒だけを取り込む
+  const school = '学年\t組\t番号\t氏名\n1\t1\t1\t見本 一年\n2\t1\t1\t見本 二年\n2\t2\t1\t見本 二年二\n3\t1\t1\t見本 三年\n特別支援\t知的\t1\t見本 支援';
+  const wipe = async () => { await page.click('[data-tab=data]'); await page.click('[data-act=wipe]'); };
+  const readSchool = async () => { await page.click('[data-tab=roster]'); await page.fill('#paste', school); await page.click('[data-act=pasteRead]'); };
+  const options = () => page.locator('#classSel option').allTextContents();
+  await wipe(); await readSchool();
+  await page.click('[data-act=impRun]'); assert.deepStrictEqual(await classes(), []); // 学年を選ぶまで取り込まない
+  await page.selectOption('[data-act=impPick]', '2'); await page.waitForTimeout(50);
+  assert((await page.textContent('#main')).includes('学年が分からない1人(特別支援知的)は取り込みません'));
+  await page.screenshot({ path: path.join(tmp, 'pick.png') }); console.log('学年を選ぶ画面の写真:', path.join(tmp, 'pick.png'));
+  await page.click('[data-act=impRun]');
+  assert.deepStrictEqual(await classes(), [['1組', ['1見本 二年']], ['2組', ['1見本 二年二']]]);
+  assert.strictEqual(await page.inputValue('#grade'), '2年'); assert.deepStrictEqual(await options(), ['学年全体', '1組', '2組']);
+  assert.deepStrictEqual(await sids(), ['2101', '2201']);
+  await readSchool(); assert.strictEqual(await page.inputValue('[data-act=impPick]'), '2'); // 開いているデータの学年が初めから選ばれる
+  await page.click('[data-act=impCancel]');
+  // 前の版で全学年を取り込んだデータ。どの画面の「全体」も1つの学年だけ
+  await wipe();
+  const st = (id, name) => ({ id, no: '1', name, scores: { a: 90 } });
+  fs.writeFileSync(path.join(tmp, 'school.json'), JSON.stringify({ app: 'seiseki', version: 1, id: 'dschool', year: '2026', grade: '', subject: '技術', settings: {},
+    items: [{ id: 'a', name: 'テスト', vp: 'v1', max: 100, weight: 1, term: 1 }],
+    classes: [['c1', '1年1組', 's1', '見本 一年'], ['c2', '2年1組', 's2', '見本 二年'], ['c3', '2年2組', 's3', '見本 二年二'], ['c4', '3年1組', 's4', '見本 三年']].map(([id, name, s, n]) => ({ id, name, students: [st(s, n)] })) }));
+  await page.setInputFiles('#fileOpen', path.join(tmp, 'school.json')); await page.waitForTimeout(200);
+  assert.deepStrictEqual((await options()).slice(0, 3), ['1年全体', '2年全体', '3年全体']);
+  await page.selectOption('#classSel', 'all1'); await page.selectOption('#grade', '2年'); // 上の「学年」に合わせて切り替わる
+  assert.strictEqual(await page.inputValue('#classSel'), 'all2');
+  const only2 = async where => { const t = await page.textContent('#main'); assert(t.includes('見本 二年二') && !/見本 [一三]年/.test(t), where); };
+  await page.click('[data-tab=roster]'); await only2('名簿'); await page.click('[data-tab=scores]'); await only2('得点');
+  await page.click('[data-tab=check]'); await page.selectOption('[data-act=checkFilter]', '全員'); await page.waitForTimeout(100); await only2('要確認');
+  await page.click('[data-tab=result]'); await only2('結果');
+  got = page.waitForEvent('download'); await page.click('[data-act=csv]');
+  const csv2 = path.join(tmp, 'g2.csv'); await (await got).saveAs(csv2);
+  assert.strictEqual(fs.readFileSync(csv2, 'utf8').split('\r\n').length, 3);
+  got = page.waitForEvent('download'); await page.click('[data-act=csvAll]'); await (await got).saveAs(csv2);
+  assert.strictEqual(fs.readFileSync(csv2, 'utf8').split('\r\n').length, 3);
+  await page.click('[data-act=resView][data-v=list]'); await only2('成績一覧');
+  await page.click('[data-act=resView][data-v=stats]');
+  assert.deepStrictEqual(await page.locator('[data-dist=h] tr td:first-child').allTextContents(), ['2年1組', '2年2組', '2年全体']);
+  await page.click('[data-act=resView][data-v=sheet]'); assert.strictEqual(await page.locator('[data-act=sheetPick] option').count(), 2);
+  // 入れ直しても同じ生徒を二重に入れず、得点が残り、ほかの学年はそのまま
+  await readSchool(); await page.click('[data-act=impRun]');
+  assert.deepStrictEqual((await classes()).map(c => c[0]), ['1年1組', '2年1組', '2年2組', '3年1組']);
+  assert.strictEqual(await page.evaluate(() => data.classes.flatMap(c => c.students).filter(s => s.scores.a === 90).length), 4);
   assert.deepStrictEqual(errors, []);
   console.log('画面のテスト OK');
   await browser.close();
