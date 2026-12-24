@@ -1,6 +1,7 @@
 // 特別支援学級の生徒を交流学級で成績処理するテスト(計算と画面)
 const fs = require('fs'), assert = require('assert'), path = require('path');
 const { chromium } = require('playwright');
+const openFold = require('./test-open.js');
 const core = fs.readFileSync(path.join(__dirname, 'core.js'), 'utf8');
 const C = new Function(core + ';return {transferOrder,matchScores,readSchoolTable,compareSchool,needsCheck,isSupportName};')();
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
@@ -36,7 +37,7 @@ assert.deepStrictEqual(byRow.pairs.map(x => x.student.id), ['s1', 's2', 'k1', 's
   const school = '学年\t組\t番号\t氏名\n1\t1\t1\t見本 一年\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎\n2\t2\t1\t見本 四郎\n特別支援\t知的\t1\t見本 交流\n特別支援\t知的\t2\t見本 不参加\n特別支援\t情緒\t1\t見本 別学年\n特別支援\t情緒\t2\t見本 あとで';
   const classes = () => page.evaluate(() => Object.fromEntries(data.classes.map(c => [c.name, c.students.map(s => noOf(s) + s.name + (s.off ? '×' : '')).join()])));
   const tab = async k => { await page.click(`[data-tab=${k}]`); };
-  const read = async text => { await tab('roster'); await page.fill('#paste', text); await page.click('[data-act=pasteRead]'); };
+  const read = async text => { await tab('roster'); await openFold(page, 'read'); await page.fill('#paste', text); await page.click('[data-act=pasteRead]'); };
   const shot = name => page.screenshot({ path: path.join(tmp, name + '.png'), fullPage: true });
   const pick = (table, name, label) => page.locator(`${table} tr`, { hasText: name }).locator('select').selectOption({ label });
   const copied = async sel => { await page.click(sel); await page.waitForTimeout(100); return (await page.evaluate(() => navigator.clipboard.readText())).split('\r\n'); };
