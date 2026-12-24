@@ -34,11 +34,11 @@ function viewStats() {
   };
   const mean = (g, i) => { const m = itemMean(g.list, i.id); return m.n ? `<td class="num" title="${m.n}人の平均"><b>${rateText(m.mean)}</b> <span class="note">${rateText(m.mean / i.max * 100)}%</span></td>` : '<td class="num">—</td>'; };
   const items = columnsOfItems();
-  return `<section><h2>${periodLabel(period)} の評価と評定の人数</h2>${partialNote()}${missingSetup()}
+  return `<section><h2>${periodLabel(period)}の評価と評定の人数</h2>${partialNote()}${missingSetup()}
 <p class="note">転出の生徒と、授業を受けていない生徒は数えません。「飛ばす」の生徒と、交流の生徒(交流学級に入れます)は数えます。割合は、空欄(保留など)を除いた人数に対するものです。</p>
 <div class="cards">${columns().map(table).join('')}</div></section>
 ${viewTrial(everyone, dist)}
-<section><h2>${periodLabel(period)} の項目ごとの平均点</h2>
+<section><h2>${periodLabel(period)}の項目ごとの平均点</h2>
 ${items.length ? `<p class="note">点が入っている生徒だけの平均です(「免」・空欄・転出・授業を受けていない生徒は除く)。小数第2位から下は切り捨てです。</p>
 <div class="scroll"><table data-means><tr><th>観点</th><th>項目</th><th>満点</th>${groups.map(g => `<th>${esc(g.name)}</th>`).join('')}</tr>
 ${items.map(i => `<tr><td>${esc(vpShort(s.viewpoints, i.vp))}</td><td>${/^\d$/.test(period) ? '' : `<span class="note">${periodLabel(String(i.term))}</span> `}${esc(i.name)}${i.weight > 0 ? '' : ' <span class="note">(参考)</span>'}</td><td class="num">${i.max}</td>${groups.map(g => mean(g, i)).join('')}</tr>`).join('')}</table></div>` : '<p>この期間の評価項目がありません。</p>'}</section>`;
@@ -115,7 +115,7 @@ function viewList() {
   const s = data.settings, refs = refTerms();
   return `<section class="noprint"><button class="primary" data-act="print">${isAll() && wholes().length < 2 ? '全クラスを印刷' : `${esc(viewName())}を印刷`}</button> <span class="note">A4の縦で、クラスごとに分かれます。* は手で直した評価です。メモは載りません。</span>${missingSetup()}</section>
 ${liveClasses(viewClasses()).map(c => `<section class="paper"><h2>${paperTitle('成績一覧')} ${esc(c.name)}</h2>${partialNote()}
-<table class="wide"><thead><tr><th>番号</th><th>氏名</th>${s.viewpoints.map(v => `<th colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th>${periodLabel(String(t))}<br>評定</th>`).join('')}<th>${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th>備考</th></tr></thead>
+<table class="wide ledger"><thead><tr><th>番号</th><th>氏名</th>${s.viewpoints.map(v => `<th colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th>${periodLabel(String(t))}<br>評定</th>`).join('')}<th>${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th>備考</th></tr></thead>
 ${c.students.map(st => {
     const r = ev(st), away = isAway(st), note = [awayText(st), !away && stateOf(st).hold ? '保留' : '', !away && st.skip ? '飛ばす' : '', !away && r.missing ? '未入力あり' : ''].filter(Boolean).join('、');
     const cells = away ? '<td></td>'.repeat(s.viewpoints.length * 2 + refs.length + 1)

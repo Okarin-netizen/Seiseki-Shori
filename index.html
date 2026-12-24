@@ -31,117 +31,152 @@ SOFTWARE.
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>成績処理(試作版)</title>
 <style>
-:root{--bg:#f6f7f5;--card:#fff;--ink:#1d2421;--sub:#5d6963;--line:#d5dbd7;--acc:#17695a;--accbg:#e3f1ed;--warn:#8a5300;--warnbg:#fdf0d6;--bad:#a3261b;--badbg:#fbe5e2}
+/* 見た目は「教務手帳」。紺の表紙に白い題箋(年度・学年・教科)、見出し札、青い罫の帳面、赤ペンの書き込み。
+   赤は「先生が見る所」と「消す」だけに使う。角丸の箱で囲まず、罫と余白で分ける */
+:root{--cover:#1f2d44;--cover2:#3b4c68;--ink:#1c2128;--sub:#55606c;--rule:#bccad7;--rule2:#7890a6;--field:#8391a0;--paper:#fff;--head:#f1f5f8;--desk:#dfe4e9;
+  --acc:#1f3f6e;--accbg:#e4edf6;--pen:#bd261b;--hi:#d9e8f5;--hiink:#123f70;--lo:#fae3d3;--loink:#85350d}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif}
-header{background:var(--card);border-bottom:1px solid var(--line);padding:8px 16px;position:sticky;top:0;z-index:5}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-h1{font-size:16px;margin:0 8px 0 0}
-h2{font-size:15px;margin:0 0 8px}
-h3{font-size:14px;margin:16px 0 6px}
-nav{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
-nav button{border:0;background:none;border-bottom:3px solid transparent;border-radius:0;padding:4px 14px}
-nav button.on{border-color:var(--acc);color:var(--acc);font-weight:700}
-main{padding:16px;max-width:1400px;margin:0 auto}
-section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:14px}
-button,select,input,textarea{font:inherit;color:inherit}
-button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 12px;cursor:pointer}
-button:hover{border-color:var(--acc)}
-button:disabled{opacity:.45;cursor:default}
-button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
-input,select,textarea{border:1px solid var(--line);border-radius:5px;padding:3px 6px;background:#fff}
-input[type=number]{width:6em}
-textarea{width:100%;min-height:110px;font-family:ui-monospace,Consolas,monospace}
-.scroll{overflow:auto;max-height:70vh}
-table{border-collapse:collapse;background:#fff}
-th,td{border:1px solid var(--line);padding:3px 8px;text-align:left;white-space:nowrap}
-th{background:#eef1ef;position:sticky;top:0;font-weight:600;z-index:1}
-td.num{text-align:right}
-td.g{text-align:center;font-weight:700;min-width:3.2em}
-input.score{width:4.2em;text-align:right;border-color:transparent;background:transparent}
-input.score:focus{border-color:var(--acc);background:var(--accbg)}
-td.blank{background:#fffbea}
-td.ex{background:#eceff4}
-.tag{display:inline-block;border-radius:10px;padding:0 8px;font-size:12px;background:var(--warnbg);color:var(--warn);margin-right:4px}
-.tag.hold,.tag.skip{background:var(--accbg);color:var(--acc)}
-.note{color:var(--sub);font-size:13px}
-.rate{font-weight:400;font-size:11px;color:var(--sub);line-height:1.3}
-td.why{white-space:normal;min-width:11em;max-width:15em}
-td.memo input{width:11em}
-.alert{background:var(--warnbg);color:var(--warn);border-radius:6px;padding:8px 12px;margin:8px 0}
-.alert.bad{background:var(--badbg);color:var(--bad)}
-.skiprow{border:2px dashed var(--warn);border-radius:6px;padding:4px 12px;margin:6px 0;color:var(--warn)}
-.block{display:flex;gap:12px;align-items:center;margin:6px 0;flex-wrap:wrap}
-#toast{position:fixed;right:16px;bottom:16px;background:var(--ink);color:#fff;border-radius:8px;padding:10px 16px;display:none;max-width:420px;z-index:10}
-label{margin-right:10px;white-space:nowrap}
-/* ---- 画面の見た目 ---- */
-:root{--field:#84928b;--hi:#d6ece5;--hiink:#0f5547;--lo:#e4e6f7;--loink:#37407f}
-input,select,textarea{border-color:var(--field)}
-button{border-color:var(--field)}
-input[type=checkbox],input[type=radio]{accent-color:var(--acc);width:17px;height:17px;vertical-align:-3px}
+body{margin:0;background:var(--desk);color:var(--ink);font:14px/1.6 "BIZ UDPGothic","BIZ UDPゴシック",Meiryo,"Hiragino Kaku Gothic ProN","Yu Gothic UI",sans-serif}
+::selection{background:#ffe48a;color:var(--ink)}
 :focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-button.danger{color:var(--bad);border-color:#d99a93}
-button.danger:hover{background:var(--badbg);border-color:var(--bad)}
-main{padding-top:12px}section{padding:12px 16px}section>:last-child{margin-bottom:0}
-h2{font-size:17px}h1{font-size:17px}
-table{font-variant-numeric:tabular-nums}
-.info{color:var(--sub);background:#eef1ef;border-radius:6px;padding:6px 12px;margin:8px 0}
-.badge{display:inline-block;background:var(--warn);color:#fff;border-radius:9px;padding:0 7px;font-size:12px;font-weight:700;line-height:18px;margin-left:5px}
-.cols{columns:2 540px;column-gap:14px}.cols section{break-inside:avoid}
-summary{cursor:pointer}summary b{font-size:15px;margin-right:10px}
-details[open]>summary{margin-bottom:8px}
-.gA{background:var(--hi);color:var(--hiink)}.gC{background:var(--lo);color:var(--loink)}.gN{background:repeating-linear-gradient(135deg,#fff,#fff 5px,#eee 5px,#eee 10px);color:var(--sub)}
-#grid{border-collapse:separate;border-spacing:0;border-left:1px solid var(--line);border-top:1px solid var(--line)}
-#grid th,#grid td{border-width:0 1px 1px 0;padding:1px 8px}
-#grid .in{padding:1px 4px;text-align:center}
-#grid thead tr:first-child th{top:0;height:28px;text-align:center}
-#grid thead tr+tr th{top:28px;white-space:normal;text-align:center;line-height:1.35;min-width:5.6em;padding:4px 6px;font-weight:400}
-#grid .who{position:sticky;left:0;background:#fff;z-index:2;border-right:2px solid var(--field)}
-#grid thead .who{z-index:3;background:#eef1ef;text-align:left!important}
-#grid .end{border-right:2px solid var(--field)}
-#grid td.g{white-space:nowrap}#grid .rate{display:inline;margin-left:5px;font-size:12px}
-#grid tr:focus-within td.who{background:var(--accbg)}
-.scroll.tall{max-height:calc(100vh - 120px)}
-.chip{display:inline-block;border:1px solid var(--line);color:var(--sub);border-radius:14px;padding:1px 11px;margin:0 4px 0 0;cursor:pointer;background:#fff;font-size:13px;position:relative}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+h1{font-size:17px;letter-spacing:.08em;margin:0 6px 0 0;white-space:nowrap}h1 .note{font-weight:400;font-size:12px;letter-spacing:0;margin-left:4px}
+h2{font-size:18px;line-height:1.4;margin:0 0 8px}
+h3{font-size:15px;margin:18px 0 6px}
+label{margin-right:10px;white-space:nowrap}
+.note{color:var(--sub);font-size:13px}
+
+/* 表紙と見出し札 */
+header{background:var(--cover);color:#fff;position:sticky;top:0;z-index:5;padding:6px 20px 0}
+.title{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;background:var(--paper);color:var(--ink);padding:6px 6px 6px 14px;outline:1px solid var(--rule2);outline-offset:-3px;margin-right:12px}
+.title input,.title select{border:0;border-bottom:1px solid var(--field);border-radius:0;background:transparent;padding:0 4px;height:23px;font-weight:700}
+.title label{color:var(--sub);font-size:12px}.title input,.title select{color:var(--ink);font-size:14px}
+header>.bar>label{margin-right:4px}header>.bar>label select{color:var(--ink);border-color:#fff;font-weight:700}
+header>.bar>button{background:transparent;color:#fff;border-color:#8c9bb1}header>.bar>button:hover{border-color:#fff;background:var(--cover2)}
+header>.bar>button.primary{background:#fff;color:var(--cover);border-color:#fff;font-weight:700}
+header>.bar :focus-visible{outline-color:#ffd24d}
+.title :focus-visible{outline-color:var(--acc)}
+#saveState{color:#d5dde8}#saveState.broken{color:#fff;background:var(--pen);padding:1px 8px}
+nav{display:flex;gap:3px;margin-top:8px;flex-wrap:wrap}
+nav button{border:0;border-radius:3px 3px 0 0;background:var(--cover2);color:#e8edf4;padding:5px 16px 4px}
+nav button:hover{background:#4d6080}
+nav button.on,nav button.on:hover{background:var(--paper);color:var(--ink);font-weight:700}
+.badge{display:inline-block;background:var(--pen);color:#fff;border-radius:2px;padding:0 6px;font-size:12px;font-weight:700;line-height:18px;margin-left:6px}
+
+/* 紙面 */
+main{background:var(--paper);padding:0 20px 16px;max-width:1400px;margin:0 auto;min-height:calc(100vh - 170px)}
+section{padding:14px 0 18px}
+section+section,.sheet section{border-top:1px solid var(--rule2)}
+section>:last-child{margin-bottom:0}
+.sample{margin:0;padding:7px 0 0;font-size:13px}.sample b{display:inline-block;color:var(--pen);border:2px solid var(--pen);line-height:1.25;padding:0 7px;letter-spacing:.2em;text-indent:.2em;margin-right:10px}
+.sheet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}.sheet>div+div{border-left:1px solid var(--rule);padding-left:40px;margin-left:-20px}
+.sheet section:first-child{border-top:0}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:start}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 28px}.cards h3{margin-top:8px}.cards>div{overflow-x:auto}
+@media(max-width:1000px){.pair,.cards,.sheet{grid-template-columns:minmax(0,1fr)}.sheet>div+div{border-left:0;border-top:1px solid var(--rule2);padding-left:0;margin-left:0}}
+
+/* 入力とボタン */
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--paper);border:1px solid var(--field);border-radius:3px;padding:4px 12px;cursor:pointer}
+button:hover{border-color:var(--acc);background:var(--accbg)}
+button:active{background:var(--hi)}
+button:disabled,button:disabled:hover{opacity:.45;cursor:default;border-color:var(--field);background:var(--paper)}
+button.primary,button.primary:hover{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button.primary:not(:disabled):hover{background:#16305a}
+button.danger{color:var(--pen);border-color:transparent;background:transparent;text-decoration:underline;text-underline-offset:3px;padding:4px 8px}
+button.danger:hover{border-color:var(--pen)}
+button.link{border:0;background:none;padding:0;color:var(--acc);text-decoration:underline;text-decoration-color:var(--rule2);text-underline-offset:3px;text-align:left}
+button.link:hover{text-decoration-color:currentColor}
+input,select,textarea{border:1px solid var(--field);border-radius:2px;padding:3px 6px;background:var(--paper);caret-color:var(--pen)}
+::placeholder{color:#697581;opacity:1}
+input[type=number]{width:6em}
+input[type=checkbox],input[type=radio]{accent-color:var(--acc);width:17px;height:17px;vertical-align:-3px}
+input[type=file]{border:0;padding:0}
+::file-selector-button{font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--field);border-radius:3px;padding:4px 12px;margin-right:10px;cursor:pointer}
+textarea{width:100%;min-height:92px}
+.chip{display:inline-block;border:1px solid var(--field);color:var(--sub);padding:1px 10px;margin:0 0 0 -1px;cursor:pointer;background:var(--paper);font-size:13px;position:relative}
 .chip input{position:absolute;opacity:0;width:1px;height:1px}
-.chip:hover{border-color:var(--acc)}.chip:has(:focus-visible){outline:2px solid var(--acc);outline-offset:1px}
+.chip:hover{background:var(--accbg)}.chip:has(:focus-visible){outline:2px solid var(--acc);outline-offset:1px;z-index:1}
 .chip:has(:checked){background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
-td.why{min-width:226px;max-width:226px}td.why .tag{margin-top:4px}
-td.memo{white-space:nowrap}td.memo input{width:9em}
-.pair{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:start}
-.before{margin:8px 0 14px;padding:8px 12px;background:var(--warnbg);color:#6b4100;border-radius:6px}.before ul{margin:4px 0 0;padding-left:1.3em}
-td.acts{white-space:nowrap}.addrow input{margin-right:6px}
-@media(max-width:1000px){.pair{grid-template-columns:minmax(0,1fr)}}
+summary{cursor:pointer}summary::marker{color:var(--rule2)}summary:hover{color:var(--acc)}summary b{font-size:15px;margin-right:10px}
+details[open]>summary{margin-bottom:8px}
+.views{display:flex;gap:4px 24px;padding-top:12px;flex-wrap:wrap;border-bottom:1px solid var(--rule2)}
+.views button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:2px 2px 5px}.views button:hover{border-color:var(--rule)}
+.views button.on{border-color:var(--acc);font-weight:700}
+.items{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;padding:10px 0}.items details{flex:1 1 560px}.items:has(details[open])>details{flex-basis:100%}.items>p{margin:0}.items details{min-width:0;overflow-x:auto}
+.addrow input{margin-right:6px}
+.block{display:flex;gap:12px;align-items:center;margin:6px 0;flex-wrap:wrap}
+
+/* 知らせ。赤い囲みは、直すか確かめるまで進まないもの */
+.alert,.before,.info{border:1px solid var(--rule2);background:var(--head);padding:7px 12px;margin:8px 0}
+.info{border-color:var(--rule)}
+.alert.bad{border-color:var(--pen);background:var(--paper)}.alert.bad>b:first-child{color:var(--pen)}
+.before ul{margin:2px 0 0;padding-left:1.3em}
+#notice .alert{margin:8px 0 0;padding:4px 12px;color:var(--ink)}#notice+*{margin:0}
+header:has(#notice .alert){padding-bottom:8px}header:has(#notice .alert) nav button{border-radius:3px}
+.tag{display:inline-block;border:1px solid var(--pen);color:var(--pen);background:var(--paper);border-radius:2px;padding:0 5px;font-size:12px;line-height:17px;margin-right:4px;font-weight:400}
+.tag.hold,.tag.skip{border-color:var(--rule2);color:var(--acc)}
+.skiprow{border:1px dashed var(--pen);padding:3px 12px;margin:6px 0;color:var(--pen)}
+#toast{position:fixed;right:20px;bottom:20px;background:var(--ink);color:#fff;border-radius:3px;padding:10px 16px;display:none;max-width:420px;z-index:10}
+
+/* 帳面。5行ごとに太い罫を引き、横に目で追えるようにする */
+.scroll{overflow:auto;max-height:70vh}.scroll.tall{max-height:calc(100vh - 110px)}
+table{border-collapse:collapse;background:var(--paper);font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--rule);padding:3px 9px;text-align:left;white-space:nowrap}
+th{background:var(--head);position:sticky;top:0;font-weight:700;font-size:13px;z-index:1;border-bottom-color:var(--rule2)}
+.ledger tr:nth-child(5n+1):not(:first-child)>td,.ledger thead+tbody tr:nth-child(5n)>td{border-bottom:2px solid var(--rule2)}
+.ledger thead+tbody tr:nth-child(5n+1):not(:first-child)>td{border-bottom:1px solid var(--rule)}
+.form th,.form td{border-width:0 0 1px;padding:4px 14px 4px 0}.form th{background:var(--paper);color:var(--sub);font-weight:400}
+td.num,td.pct{text-align:right}td.pct .note{margin-left:4px}td.num b{font-weight:700}
+td.g{text-align:center;font-weight:700;min-width:3.2em}
+td.ex{background:#e9edf1}td.blank{background:#fffbdc}
+.gA{background:var(--hi);color:var(--hiink)}.gC{background:var(--lo);color:var(--loink)}.gN{background:repeating-linear-gradient(135deg,#fff,#fff 5px,#eaeef1 5px,#eaeef1 6px);color:var(--sub)}
+.rate{font-weight:400;font-size:11px;color:var(--sub);line-height:1.3}
+input.score{width:3.7em;text-align:right;border-color:transparent;background:transparent;padding:2px 8px 2px 4px}
+input.score:hover{border-color:var(--rule2)}input.score:focus{border-color:var(--acc);background:#fff}
+#grid{border-collapse:separate;border-spacing:0;border-left:1px solid var(--rule);border-top:1px solid var(--rule2)}
+#grid th,#grid td{border-width:0 1px 1px 0;padding:0 8px;height:28px}
+#grid .in{padding:0 4px;text-align:center}
+#grid thead tr:first-child th{top:0;height:26px;text-align:center;border-bottom-color:var(--rule)}
+#grid thead tr+tr th{top:26px;white-space:normal;text-align:center;line-height:1.3;min-width:5.6em;padding:3px 6px;font-weight:400}
 #grid thead th{word-break:auto-phrase}
-#notice .alert{margin:6px 0 2px;padding:4px 12px}
+#grid tbody tr:nth-child(5n)>td{border-bottom:2px solid var(--rule2)}
+#grid .who{position:sticky;left:0;background:var(--paper);z-index:2;border-right:2px solid var(--rule2)}
+#grid thead .who{z-index:3;background:var(--head);text-align:left!important;border-bottom-color:var(--rule2)}
+#grid .end{border-right:2px solid var(--rule2)}
+#grid td.g{white-space:nowrap}#grid .rate{display:inline;margin-left:5px;font-size:12px}
+#grid tr:focus-within td.who{background:var(--accbg);font-weight:700}
+td.why{white-space:normal;min-width:232px;max-width:232px}td.why .tag{margin-top:4px}
+td.memo{white-space:nowrap}td.memo input{width:9em}
+td.acts{white-space:nowrap}
 th.vp{white-space:normal;word-break:auto-phrase;max-width:11em}th.ref{line-height:1.3}.ref{text-align:center;padding:3px 6px}
 ul.list{margin:4px 0 0;padding-left:1.3em;max-height:10em;overflow:auto}
 tr.now td{background:var(--accbg)}
-.views{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}.views button.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
-button.link{border:0;background:none;padding:0;color:var(--acc);text-decoration:underline;text-underline-offset:3px;text-align:left}
-.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px}.cards h3{margin-top:8px}.cards>div{overflow-x:auto}
-@media(max-width:1000px){.cards{grid-template-columns:minmax(0,1fr)}}
-tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .note{margin-left:4px}td.num b{font-weight:700}
+tr.sum td{font-weight:700;background:var(--head);border-top:2px solid var(--rule2)}
+
+/* 印刷する紙とパスワードの箱 */
 .paper{max-width:900px}.paper h3{break-after:avoid}.paper table{margin:4px 0}.paper .part{break-inside:avoid}.paper table.wide{width:100%}.paper th{white-space:normal}
 .verdict{margin:4px 0 0}.verdict b{font-size:17px}
-#passBox{border:1px solid var(--line);border-radius:8px;padding:16px 20px;width:min(520px,calc(100vw - 32px));color:var(--ink)}#passBox::backdrop{background:rgba(29,36,33,.45)}#passBox p{margin:8px 0}
+#passBox{border:1px solid var(--rule2);border-radius:3px;padding:16px 20px;width:min(520px,calc(100vw - 32px));color:var(--ink)}#passBox::backdrop{background:rgba(31,45,68,.5)}#passBox p{margin:8px 0}
+footer{padding:14px;text-align:center}
+#history table{margin:8px auto;max-width:1100px;text-align:left}#history td{white-space:normal;vertical-align:top}#history td:nth-child(-n+2){white-space:nowrap}
 @page{size:A4;margin:12mm}
 @media print{
-  header,footer,#toast,.noprint{display:none!important}
-  body{background:#fff;font-size:12px;line-height:1.4}main{padding:0;max-width:none}
-  section{border:0;padding:0;margin:0}.paper{max-width:none}.paper+.paper{break-before:page}
+  header,footer,#toast,.noprint,.sample{display:none!important}
+  body{background:#fff;font-size:12px;line-height:1.4}main{padding:0;max-width:none;min-height:0}
+  section{border:0!important;padding:0;margin:0}.paper{max-width:none}.paper+.paper{break-before:page}
   .scroll{overflow:visible;max-height:none}th{position:static}thead{display:table-header-group}tr{break-inside:avoid}
-  .paper th,.paper td{border-color:#777;padding:1px 6px}.alert{border:1px solid #777}
+  .paper th,.paper td{border-color:#777!important;padding:1px 6px}.alert{border:1px solid #777}
 }
 </style>
 </head>
 <body>
 <header>
   <div class="bar">
-    <h1>成績処理<span class="note">(試作版 ver 0.16.0)</span></h1>
+    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.17.0)</span></h1>
     <label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
-    <label>教科 <input id="subject" size="6" placeholder="例: 数学"></label>
+    <label>教科 <input id="subject" size="6" placeholder="例: 数学"></label></div>
     <label>クラス <select id="classSel"></select></label>
     <label>期間 <select id="periodSel"></select></label>
     <span style="flex:1"></span>
@@ -156,10 +191,11 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
   <div id="notice"></div>
 </header>
 <main id="main"></main>
-<footer class="note" style="text-align:center;padding:12px">
-<div>ver 0.16.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
-<details id="history"><summary style="cursor:pointer">更新履歴</summary>
-<table style="margin:8px auto;text-align:left">
+<footer class="note">
+<div>ver 0.17.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<details id="history"><summary>更新履歴</summary>
+<table>
+<tr><td>ver 0.17.0</td><td>2026-12-24</td><td>画面の見た目を、教務手帳に合わせて作り直し。上の帯に年度・学年・教科の札、その下に見出し札を並べ、項目ごとの囲みをやめて罫線で分けた。得点の表は1画面に入る人数が増え、5人ごとに太い線が入る。赤は、確かめる所と消すボタンだけに使う。計算と保存ファイルの形は変わらない</td></tr>
 <tr><td>ver 0.16.0</td><td>2026-12-24</td><td>保存ファイルにパスワードを付けられるように。初めて保存するときと「別名で保存」のときに、付けるか付けないかを選ぶ。付けたファイルは暗号化され、このアプリでパスワードを入れないと開けない。パスワードを忘れると開けなくなる。先生ごとのファイルをまとめるときも使える。前の版のファイルもそのまま開ける</td></tr>
 <tr><td>ver 0.15.0</td><td>2026-12-24</td><td>保存ファイルを、このアプリ専用の「.seiseki」に変更。ほかのファイルと見分けやすくなる。前の版で保存した「.json」もそのまま開ける。「.json」を開いて「ファイルに保存」すると同じファイルに上書きし、「別名で保存」すると「.seiseki」になる</td></tr>
 <tr><td>ver 0.14.0</td><td>2026-12-24</td><td>先生ごとに入れたファイルを、1つにまとめられるように(「データと控え」)。集めたファイルをまとめて選ぶと、クラスごとに何個の点が入るかを確かめられる。点が食い違う所は自動で決めず、どちらを使うか先生が選ぶ。保留・手直し・メモなども一緒にまとめる</td></tr>
@@ -1087,11 +1123,11 @@ function viewStats() {
   };
   const mean = (g, i) => { const m = itemMean(g.list, i.id); return m.n ? `<td class="num" title="${m.n}人の平均"><b>${rateText(m.mean)}</b> <span class="note">${rateText(m.mean / i.max * 100)}%</span></td>` : '<td class="num">—</td>'; };
   const items = columnsOfItems();
-  return `<section><h2>${periodLabel(period)} の評価と評定の人数</h2>${partialNote()}${missingSetup()}
+  return `<section><h2>${periodLabel(period)}の評価と評定の人数</h2>${partialNote()}${missingSetup()}
 <p class="note">転出の生徒と、授業を受けていない生徒は数えません。「飛ばす」の生徒と、交流の生徒(交流学級に入れます)は数えます。割合は、空欄(保留など)を除いた人数に対するものです。</p>
 <div class="cards">${columns().map(table).join('')}</div></section>
 ${viewTrial(everyone, dist)}
-<section><h2>${periodLabel(period)} の項目ごとの平均点</h2>
+<section><h2>${periodLabel(period)}の項目ごとの平均点</h2>
 ${items.length ? `<p class="note">点が入っている生徒だけの平均です(「免」・空欄・転出・授業を受けていない生徒は除く)。小数第2位から下は切り捨てです。</p>
 <div class="scroll"><table data-means><tr><th>観点</th><th>項目</th><th>満点</th>${groups.map(g => `<th>${esc(g.name)}</th>`).join('')}</tr>
 ${items.map(i => `<tr><td>${esc(vpShort(s.viewpoints, i.vp))}</td><td>${/^\d$/.test(period) ? '' : `<span class="note">${periodLabel(String(i.term))}</span> `}${esc(i.name)}${i.weight > 0 ? '' : ' <span class="note">(参考)</span>'}</td><td class="num">${i.max}</td>${groups.map(g => mean(g, i)).join('')}</tr>`).join('')}</table></div>` : '<p>この期間の評価項目がありません。</p>'}</section>`;
@@ -1168,7 +1204,7 @@ function viewList() {
   const s = data.settings, refs = refTerms();
   return `<section class="noprint"><button class="primary" data-act="print">${isAll() && wholes().length < 2 ? '全クラスを印刷' : `${esc(viewName())}を印刷`}</button> <span class="note">A4の縦で、クラスごとに分かれます。* は手で直した評価です。メモは載りません。</span>${missingSetup()}</section>
 ${liveClasses(viewClasses()).map(c => `<section class="paper"><h2>${paperTitle('成績一覧')} ${esc(c.name)}</h2>${partialNote()}
-<table class="wide"><thead><tr><th>番号</th><th>氏名</th>${s.viewpoints.map(v => `<th colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th>${periodLabel(String(t))}<br>評定</th>`).join('')}<th>${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th>備考</th></tr></thead>
+<table class="wide ledger"><thead><tr><th>番号</th><th>氏名</th>${s.viewpoints.map(v => `<th colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th>${periodLabel(String(t))}<br>評定</th>`).join('')}<th>${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th>備考</th></tr></thead>
 ${c.students.map(st => {
     const r = ev(st), away = isAway(st), note = [awayText(st), !away && stateOf(st).hold ? '保留' : '', !away && st.skip ? '飛ばす' : '', !away && r.missing ? '未入力あり' : ''].filter(Boolean).join('、');
     const cells = away ? '<td></td>'.repeat(s.viewpoints.length * 2 + refs.length + 1)
@@ -1747,7 +1783,8 @@ function showNotice() {
 
 function showSaveState() {
   $('#btnSave').className = unsaved || storageBroken ? 'primary' : '';
-  $('#saveState').textContent = storageBroken ? '⚠ このブラウザに自動保存できません。こまめにファイルへ保存してください'
+  $('#saveState').classList.toggle('broken', storageBroken);
+  $('#saveState').textContent = storageBroken ? 'このブラウザに自動保存できません。こまめにファイルへ保存してください'
     : unsaved ? '● 自動保存済み・ファイルには未保存'
     : fileName ? `ファイル「${fileName}」に保存済み` : data.classes.length ? 'このブラウザに自動保存済み' : '';
 }
@@ -1768,7 +1805,7 @@ function render() {
   const wholeOpts = wholes().map(w => `<option value="${w.key}"${w.key === classId ? ' selected' : ''}>${w.label}</option>`).join('');
   $('#classSel').innerHTML = data.classes.length ? wholeOpts + data.classes.map(x => `<option value="${x.id}"${x.id === classId ? ' selected' : ''}>${esc(x.name)}</option>`).join('') : '<option>(名簿なし)</option>';
   showTabs();
-  const sample = data.isSample ? '<div class="alert">表示しているのは架空の見本データです。「2 名簿」で実際の名簿を読み込むと、見本は消えて入れかわります。</div>' : '';
+  const sample = data.isSample ? '<p class="sample"><b>見本</b>架空の生徒です。「2 名簿」で実際の名簿を読み込むと、入れかわります。</p>' : '';
   const scroll = [...document.querySelectorAll('.scroll')].map(e => [e.scrollLeft, e.scrollTop]);
   const guide = tab === 'roster' && (!data.classes.length || data.isSample) ? `<section><h2>はじめての手順</h2><ol><li>「1 設定」で観点と基準を学校に合わせる</li><li>「2 名簿」で名簿を読み込み、「3 得点」で項目と点を入れる</li><li>「4 要確認」を片づけて、「5 結果・書き出し」で校務に貼る</li></ol></section>` : '';
   $('#main').innerHTML = sample + guide + ({ settings: viewSettings, roster: viewRoster, scores: viewScores, check: viewCheck, result: viewResult, data: viewData })[tab]();
@@ -1784,10 +1821,10 @@ function viewSettings() {
   let cutTable;
   if (s.basis === 'rate') {
     const bad = !cutRates(s, null, 1);
-    cutTable = `<table><tr>${head}</tr><tr>${s.rateCuts[s.scale].map((c, i) => `<td><input type="number" data-act="rateCut" data-i="${i}" value="${c ?? ''}"> %</td>`).join('')}</tr></table>` +
+    cutTable = `<table class="form"><tr>${head}</tr><tr>${s.rateCuts[s.scale].map((c, i) => `<td><input type="number" data-act="rateCut" data-i="${i}" value="${c ?? ''}"> %</td>`).join('')}</tr></table>` +
       (bad ? '<div class="alert bad">左から順に小さくなる数値を入れてください。今は判定できません。</div>' : `<p class="note">下限ちょうどは上の段階です。どれにも届かなければ ${g[g.length - 1]}。全観点で共通です。</p>`);
   } else {
-    cutTable = `<h3>${periodLabel(period)}の基準点</h3><table><tr><th>観点</th><th>満点(重み込み)</th>${head}</tr>` + s.viewpoints.map(v => {
+    cutTable = `<h3>${periodLabel(period)}の基準点</h3><table class="form"><tr><th>観点</th><th>満点(重み込み)</th>${head}</tr>` + s.viewpoints.map(v => {
       const full = fullPoints(v.id);
       const p = ((s.pointCuts[period] || {})[v.id] || {})[s.scale] || [];
       const warn = !full ? 'この期間の項目がありません' : !cutRates(s, v.id, full, period) ? '順序が違うため判定できません' : p.some(x => x > full) ? '満点を超えています' : '';
@@ -1795,8 +1832,8 @@ function viewSettings() {
     }).join('') + `</table><p><button data-act="resetPoints">この期間を自動に戻す</button> <span class="note">基準点は期間ごとです(上の「期間」で切り替え)。空の欄は、その期間の満点に得点率の割合を掛けた点(薄い数字)を使います。「免」や空欄がある生徒は、同じ比率に換算します。</span></p>`;
   }
   const h = s.hyotei[s.scale];
-  return `<div class="cols">
-<section><h2>観点</h2><table>${vpRows}</table><p><button data-act="vpAdd">観点を追加</button></p></section>
+  return `<div class="sheet"><div>
+<section><h2>観点</h2><table class="form">${vpRows}</table><p><button data-act="vpAdd">観点を追加</button></p></section>
 <section><h2>段階と基準</h2>
   <p class="info">基準の数値と評定の換算は、アプリの初期値です。学校の基準に合わせてください。</p>
   <p><label><input type="radio" name="scale" data-act="scale" value="3"${s.scale === 3 ? ' checked' : ''}> 3段階(A・B・C)</label>
@@ -1804,11 +1841,11 @@ function viewSettings() {
   <p><label><input type="radio" name="basis" data-act="basis" value="rate"${s.basis === 'rate' ? ' checked' : ''}> 得点率で決める</label>
      <label><input type="radio" name="basis" data-act="basis" value="points"${s.basis === 'points' ? ' checked' : ''}> 得点の合計で決める</label></p>
   ${cutTable}
-</section>
+</section></div><div>
 <section><h2>評定の案</h2>
   <p class="note">観点ごとの評価を点に換えて合計し、合計の範囲で決めます。</p>
   <p>点: ${g.map(x => `<label>${x} = <input type="number" data-act="gradePoint" data-g="${x}" value="${s.gradePoints[s.scale][x]}" style="width:4em"></label>`).join('')}</p>
-  <table><tr><th>評定5の下限</th><th>4の下限</th><th>3の下限</th><th>2の下限</th></tr><tr>${h.cuts.map((c, i) => `<td><input type="number" data-act="hCut" data-i="${i}" value="${c ?? ''}"></td>`).join('')}</tr></table>
+  <table class="form"><tr><th>評定5の下限</th><th>4の下限</th><th>3の下限</th><th>2の下限</th></tr><tr>${h.cuts.map((c, i) => `<td><input type="number" data-act="hCut" data-i="${i}" value="${c ?? ''}"></td>`).join('')}</tr></table>
   <p class="note">2の下限に届かなければ1です。</p>
   ${h.count !== s.viewpoints.length ? `<div class="alert bad">観点の数が変わりました(範囲は${h.count}観点用)。範囲を直すまで評定の案は出ません。<button data-act="hScale">${s.viewpoints.length}観点用に比率で作り直す</button></div>` : !hyoteiReady(s) ? '<div class="alert bad">左から順に小さくなる数値を入れてください。</div>' : ''}
 </section>
@@ -1824,7 +1861,7 @@ function viewSettings() {
 <section><h2>「要確認」の条件</h2>
   <p><label>境界まで <input type="number" data-act="near" value="${s.near}" style="width:4em"> % 以内</label>
      <label>得点のある項目が観点内の <input type="number" data-act="low" value="${s.low}" style="width:4em"> % 未満</label></p>
-</section></div>`;
+</section></div></div>`;
 }
 
 function methodSelect(act, value) {
@@ -1899,9 +1936,9 @@ ${wrongGrade()}${plan.some(p => p.removed.length) ? `<div class="alert bad">次�
     ? `<tr class="editing">${classCell(s)}<td><input id="edSid" value="${esc(s.sid)}" size="6" aria-label="学籍番号"></td><td><input id="edNo" value="${esc(s.no)}" size="4" aria-label="番号"></td><td><input id="edName" value="${esc(s.name)}" size="14" aria-label="氏名"></td><td colspan="2">組 <input id="edClass" list="classNames" value="${esc(classOf(s).name)}" size="8"></td><td class="acts"><button class="primary" data-act="stSave" data-id="${s.id}">保存</button> <button data-act="stCancel">やめる</button></td></tr>`
     : `<tr>${classCell(s)}<td>${esc(s.sid)}</td><td>${esc(noOf(s))}</td><td>${esc(s.name)}${isAway(s) ? ` <span class="tag skip">${awayText(s)}</span>` : ''}${s.kr ? ` <span class="note">${esc(s.home)}</span>` : ''}</td><td>${settingSelects(s)}${movedChip(s)}</td><td><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" size="24"></td><td class="acts"><button data-act="stEdit" data-id="${s.id}">直す</button> <button class="danger" data-act="stDel" data-id="${s.id}">消す</button></td></tr>`;
   const moved = students.filter(s => s.moved).length;
-  const table = students.length || c ? `<section><h2>${esc(viewName())} の生徒(${students.length}人${moved ? `・うち転出 ${moved}人` : ''})</h2>
+  const table = students.length || c ? `<section><h2>${esc(viewName())}の生徒(${students.length}人${moved ? `・うち転出 ${moved}人` : ''})</h2>
 <p class="note">「保留」は自動判定をしません(上の「期間」ごとに設定します)。「飛ばす」は校務への転記用の表から外します。「気になる」は要確認の一覧に出します。「転出」は名簿に残したまま、要確認と転記の表から外します。</p>
-<div class="scroll"><table><tr>${classHead()}<th>学籍番号</th><th>番号</th><th>氏名</th><th>この生徒の扱い(押すと切り替え)</th><th>メモ</th><th></th></tr>
+<div class="scroll"><table class="ledger"><tr>${classHead()}<th>学籍番号</th><th>番号</th><th>氏名</th><th>この生徒の扱い(押すと切り替え)</th><th>メモ</th><th></th></tr>
 ${students.map(row).join('')}
 </table></div>
 <p class="addrow"><b>1人足す(転入など)</b> <label>学籍番号 <input id="addSid" size="6"></label> <label>番号 <input id="addNo" size="4"></label> <label>氏名 <input id="addName" size="14"></label> <label>組 <input id="addClass" list="classNames" value="${esc(c ? c.name : '')}" size="8"></label> <button data-act="stAdd">足す</button></p>${classList}
@@ -2148,7 +2185,7 @@ function studentInput(prefix, self) {
   if (!cname) { toast('組を入れてください。'); return null; }
   const c = data.classes.find(x => x.name === cname);
   const same = no && c && c.students.find(s => s !== self && s.no === no && !s.kr && !(self && self.kr));
-  if (same && !confirm(`${cname}には番号 ${no} の生徒がいます(${same.name})。同じ番号のまま入れますか?`)) return null;
+  if (same && !confirm(`${cname}には番号 ${no}の生徒がいます(${same.name})。同じ番号のまま入れますか?`)) return null;
   const sid = $(`#${prefix}Sid`).value.normalize('NFKC').trim();
   const other = sid && data.classes.flatMap(k => k.students).find(s => s !== self && s.sid === sid);
   if (other) { toast(`学籍番号 ${sid} は ${other.name} が使っています。`); return null; }
@@ -2172,20 +2209,20 @@ function viewScores() {
   const otherTerms = [1, 2, 3].filter(t => t <= s.terms && String(t) !== period && data.items.some(i => i.term === t));
   const termOpts = sel => periodList(s).slice(0, s.terms).map(p => `<option value="${p.key}"${Number(p.key) === sel ? ' selected' : ''}>${p.label}</option>`).join('');
   const itemRows = shown.map((i, n) => `<tr>${isTerm ? `<td class="acts"><button data-act="itemMove" data-id="${i.id}" data-d="-1" aria-label="上へ"${n ? '' : ' disabled'}>↑</button> <button data-act="itemMove" data-id="${i.id}" data-d="1" aria-label="下へ"${n < shown.length - 1 ? '' : ' disabled'}>↓</button></td>` : ''}<td><input data-act="itemName" data-id="${i.id}" value="${esc(i.name)}"></td><td><select data-act="itemTerm" data-id="${i.id}">${termOpts(i.term)}</select></td><td><select data-act="itemVp" data-id="${i.id}">${vpOpts(i.vp)}</select></td><td><input type="number" min="1" data-act="itemMax" data-id="${i.id}" value="${i.max}"></td><td><input type="number" min="0" step="0.5" data-act="itemWeight" data-id="${i.id}" value="${i.weight}"></td><td class="num">${fullPoints(i.vp) ? Math.round(i.max * i.weight / fullPoints(i.vp) * 100) + '%' : '—'}</td><td><button class="danger" data-act="itemDel" data-id="${i.id}">削除</button></td></tr>`).join('');
-  const items = `<section><details id="items"${itemsOpen || !shown.length || orphan ? ' open' : ''}><summary><b>${periodLabel(period)} の評価項目(${shown.length}件)</b><span class="note">${s.viewpoints.map(v => `${esc(v.name)} ${shown.filter(i => i.vp === v.id).length}件`).join('、')}。押すと、項目の追加や満点・重みの変更ができます</span></summary>
-${shown.length ? `<table><tr>${isTerm ? '<th>順番</th>' : ''}<th>項目名</th><th>学期</th><th>観点</th><th>満点</th><th>重み(0は参考で数えない)</th><th>観点の中で占める割合</th><th></th></tr>${itemRows}</table>` : '<p class="note">テストや提出物などを1つずつ追加します。</p>'}
+  const items = `<section class="items"><details id="items"${itemsOpen || !shown.length || orphan ? ' open' : ''}><summary><b>${periodLabel(period)}の評価項目(${shown.length}件)</b><span class="note">${s.viewpoints.map(v => `${esc(v.name)} ${shown.filter(i => i.vp === v.id).length}件`).join('、')}。押すと直せます</span></summary>
+${shown.length ? `<table class="form"><tr>${isTerm ? '<th>順番</th>' : ''}<th>項目名</th><th>学期</th><th>観点</th><th>満点</th><th>重み(0は参考で数えない)</th><th>観点の中で占める割合</th><th></th></tr>${itemRows}</table>` : '<p class="note">テストや提出物などを1つずつ追加します。</p>'}
 ${orphan ? '<div class="alert bad">観点が決まっていない項目があります。観点を選び直してください。</div>' : ''}
 ${isTerm ? `<p><button data-act="itemAdd">項目を追加</button> ${otherTerms.map(t => `<button data-act="itemCopy" data-t="${t}">${periodLabel(String(t))}の${data.items.filter(i => i.term === t).length}項目を写す</button>`).join(' ')}${otherTerms.length ? ' <span class="note">名前・観点・満点・重みだけを写します。点は写しません。</span>' : ''}</p>
 ${s.viewpoints.length ? `<p class="addrow"><b>テスト1回分をまとめて足す</b> <label>テスト名 <input id="testName" size="12" placeholder="中間テスト"></label> 満点: ${s.viewpoints.map(v => `<label>${esc(vpShort(s.viewpoints, v.id))} <input type="number" min="1" id="testMax-${v.id}" style="width:4.5em"></label>`).join('')}<button data-act="testAdd">足す</button> <span class="note">満点を入れた観点だけ作ります。</span></p>` : ''}` : '<p class="note">項目を追加するときは、上の「期間」で学期を選んでください。</p>'}</details>
-${data.classes.length && s.viewpoints.length ? `<p><button data-act="scPick"${isTerm ? '' : ' disabled'}>採点結果のファイルから点を入れる</button> <span class="note">${isTerm ? '電子採点システム君の採点表(CSV)か、番号と氏名のある Excel・CSV。生徒を照らし合わせ、入れる前に確かめられます。' : '上の「期間」で学期を選ぶと使えます。'}</span></p>` : ''}</section>`;
+${data.classes.length && s.viewpoints.length ? `<p>${isTerm ? '' : '<span class="note">上の「期間」で学期を選ぶと使えます</span> '}<button data-act="scPick"${isTerm ? '' : ' disabled'} title="電子採点システム君の採点表(CSV)か、番号と氏名のある Excel・CSV。入れる前に確かめられます">採点結果のファイルから点を入れる</button></p>` : ''}</section>`;
   if (!data.classes.length) return items + '<section>先に「2 名簿」で名簿を読み込んでください。</section>';
   if (!shown.length || !s.viewpoints.length) return items;
   if (!students.length && viewStudents().length) return items + '<section>この学級の生徒は、全員「授業を受けていない」になっています。変えるときは「2 名簿」で選び直してください。</section>';
   const cols = columnsOfItems();
   const opts = sel => cols.map((i, n) => `<option value="${n}"${n === sel ? ' selected' : ''}>${esc(i.name)}</option>`).join('');
-  return items + `<section><h2>${esc(viewName())} の得点(${periodLabel(period)})</h2>
+  return items + `<section><h2>${esc(viewName())}の得点(${periodLabel(period)})</h2>
 ${partialNote()}${missingSetup()}${pasteReport()}
-<details><summary class="note">入れ方: 数字、0、「免」(欠席などで分母から外す)。矢印キーで上下左右のマスへ移れます。Excel の範囲も貼り付けられます。押すと、まとめて「免」にできます</summary>
+<details><summary class="note">入れ方: 点の数字か「免」(欠席などで、満点からも外す)。矢印キーで移り、Excel の範囲も貼れます。押すと、まとめて「免」にできます</summary>
 <p>まとめて「免」: <select id="exStudent">${students.map(x => `<option value="${x.id}">${esc(fullName(x))}</option>`).join('')}</select> の
  <select id="exFrom">${opts(0)}</select> から <select id="exTo">${opts(cols.length - 1)}</select> までの空欄を <button data-act="exRange">「免」にする</button></p></details>
 <div class="scroll tall" style="margin-top:8px"><table id="grid"><thead><tr><th class="who" rowspan="2">${isAll() ? '組 ' : ''}番号 氏名</th>
@@ -2354,7 +2391,7 @@ function viewCheck() {
   const everyone = viewStudents().filter(st => !isAway(st));
   const list = checkFilter === EVERYONE ? everyone.map(st => whole.find(x => x.st === st) || { st, r: ev(st), reasons: [], plain: true }) : checkFilter ? whole.filter(x => x.reasons.includes(checkFilter)) : whole;
   const filter = `<p><label>表示する生徒 <select data-act="checkFilter"><option value="">要確認の生徒(${whole.length}人)</option><option value="${EVERYONE}"${checkFilter === EVERYONE ? ' selected' : ''}>全員(${everyone.length}人)</option>${REASONS.filter(n => whole.some(x => x.reasons.includes(n))).map(n => `<option value="${n}"${n === checkFilter ? ' selected' : ''}>${n}(${whole.filter(x => x.reasons.includes(n)).length}人)</option>`).join('')}</select></label></p>`;
-  return `<section><h2>${esc(viewName())} の要確認・${periodLabel(period)}(${whole.length}人、未確認 ${left}人)</h2>${partialNote()}${missingSetup()}
+  return `<section><h2>${esc(viewName())}の要確認・${periodLabel(period)}(${whole.length}人、未確認 ${left}人)</h2>${partialNote()}${missingSetup()}
 <p class="note">保留、飛ばす、気になる、自動の印が付いた生徒が並びます。評価を選ぶと手で直せます。内容が変わると「確認済み」は外れます。保留や材料不足の生徒が先に並びます。</p>${refTerms().length ? `<p class="info">${periodLabel(period)}の評定は、「参考」の列の各学期の評定を見ながら選べます。要確認でない生徒も直すときは、「表示する生徒」を「全員」にしてください。${unusedTerms()}</p>` : ''}${HOWTO}${filter}
 ${list.length ? `<div class="scroll"><table><tr><th>確認済み</th>${classHead()}<th>番号 氏名</th><th>扱い / 理由</th><th>メモ / 直した理由</th>${data.settings.viewpoints.map(v => `<th class="vp">${esc(v.name)}</th>`).join('')}${refTerms().map(t => `<th class="ref">参考<br>${periodLabel(String(t))}<br>評定</th>`).join('')}<th>${refTerms().length ? periodLabel(period) + '<br>' : ''}評定</th></tr>
 ${list.map(x => `<tr><td style="text-align:center">${x.plain ? '' : `<input type="checkbox" data-act="checked" data-id="${x.st.id}"${isChecked(x) ? ' checked' : ''}>`}</td>${classCell(x.st)}<td>${sheetLink(x.st, `${noOf(x.st)} ${x.st.name}`)}</td>
@@ -2384,7 +2421,7 @@ function viewTransfer() {
   const cols = chosenColumns();
   const pick = `<p>コピーする列: ${columns().map(col => `<label><input type="checkbox" data-act="copyCol" data-key="${col.key}"${cols.some(x => x.key === col.key) ? ' checked' : ''}> ${esc(col.label)}</label>`).join('')}</p>`;
   const needTerm = periodTerms(data.settings, period).length ? '' : '<div class="alert bad">調査書に使う学期が選ばれていません。「1 設定」で選んでください。</div>';
-  return `<section><h2>${periodLabel(period)} の結果</h2>${needTerm}${partialNote()}${missingSetup()}${periodNote()}${pick}${isAll() ? '<p class="note">校務への貼り付けはクラスごとです。下にクラス順に並んでいます。</p>' : ''}</section>
+  return `<section><h2>${periodLabel(period)}の結果</h2>${needTerm}${partialNote()}${missingSetup()}${periodNote()}${pick}${isAll() ? '<p class="note">校務への貼り付けはクラスごとです。下にクラス順に並んでいます。</p>' : ''}</section>
 ${liveClasses(viewClasses()).map(transferSection).join('')}
 <section><h2>一覧を CSV で書き出す</h2>
 <p><label><input type="checkbox" data-act="csvNotes"${csvNotes ? ' checked' : ''}> 生徒ごとの設定とメモの列も入れる</label></p>
@@ -2434,7 +2471,7 @@ ${skipped.length ? `<div class="alert bad"><b>飛ばす生徒 ${skipped.length}�
 ${warns.length ? `<div class="before"><b>貼る前に確かめること</b><ul>${warns.map(w => `<li>${w}</li>`).join('')}</ul></div>` : ''}
 <p><button class="primary" data-act="copyAll" data-class="${c.id}"${cols.length && sent.length ? '' : ' disabled'}>${skipped.length ? `飛ばす生徒を外して ${sent.length}行をコピー` : `${apart.length ? '交流の生徒を除く' : '全員'} ${sent.length}行をコピー`}</button> <span class="note">見出し・番号・氏名は含みません。並びは表と同じです。</span></p>
 ${skipped.length ? `<h3>区切りごとに貼る</h3>${blocks}` : ''}${guestPart}
-</div><div class="scroll"><table><tr><th>行</th><th>番号</th><th>氏名</th>${cols.map(x => `<th>${esc(x.label)}</th>`).join('')}${refTerms().map(t => `<th class="note">参考 ${periodLabel(String(t))}評定</th>`).join('')}</tr>
+</div><div class="scroll"><table class="ledger"><tr><th>行</th><th>番号</th><th>氏名</th>${cols.map(x => `<th>${esc(x.label)}</th>`).join('')}${refTerms().map(t => `<th class="note">参考 ${periodLabel(String(t))}評定</th>`).join('')}</tr>
 ${sent.map((x, i) => line(x, i + 1)).join('')}${apartSent.map(x => line(x, '別')).join('')}</table></div></div>
 ${viewVerify(c)}</section>
 `;
