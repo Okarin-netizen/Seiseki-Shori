@@ -2,7 +2,7 @@
 const fs = require('fs'), assert = require('assert'), path = require('path');
 const index = path.join(__dirname, '..', 'index.html');
 const core = fs.readFileSync(__dirname + '/core.js', 'utf8');
-const C = new Function(core + ';return {defaultSettings,findHeaderRow,reasonsOf,evaluatePeriod,periodList,parseScore,evaluate,parseTable,decodeBytes,matchRoster,transferBlocks,splitClass,classLabel,makeSid,noFromSid,csvCell,needsCheck,rateText,schoolYear,thinSnaps,sameData};')();
+const C = new Function(core + ';return {defaultSettings,findHeaderRow,reasonsOf,evaluatePeriod,periodList,parseScore,evaluate,parseTable,decodeBytes,matchRoster,transferBlocks,splitClass,classLabel,wholeViews,makeSid,noFromSid,csvCell,needsCheck,rateText,schoolYear,thinSnaps,sameData};')();
 
 // 計算
 const items = [['a', 'v1', 100], ['b', 'v2', 100], ['c', 'v3', 100]].map(([id, vp, max]) => ({ id, vp, max, weight: 1 }));
@@ -88,6 +88,12 @@ assert.strictEqual(label('2', '１'), '1組');
 assert.strictEqual(label('', '2年3組'), '3組');
 assert.strictEqual(label('2', '1', true), '2年1組');
 assert.strictEqual(label('特別支援', '知的'), '特別支援知的');
+assert.strictEqual(label('第2学年', '1', true), '2年1組');
+const wholes = (names, grade = '') => C.wholeViews(names.map(name => ({ name })), grade).map(w => [w.key, w.label, w.classes.length]);
+assert.deepStrictEqual(wholes(['1組']), []);
+assert.deepStrictEqual(wholes(['1組', '2組', '特別支援知的']), [['all', '学年全体', 3]]);
+assert.deepStrictEqual(wholes(['1年1組', '2年1組', '2年2組', '特別支援知的']), [['all1', '1年全体', 1], ['all2', '2年全体', 2]]);
+assert.deepStrictEqual(wholes(['1年1組', '2年1組'], '複数学年').map(w => w[1]), ['全学年', '1年全体', '2年全体']);
 assert.strictEqual(C.decodeBytes(new Uint8Array([0xff, 0xfe, 0x6a, 0x75])), '番');
 assert.strictEqual(C.needsCheck({ moved: true, flag: true }, { hold: true }, { marks: ['未入力あり'] }), false);
 assert.deepStrictEqual(C.transferBlocks([{}, { moved: true }]).map(b => b.skip || b.list.length), [1, true]);
