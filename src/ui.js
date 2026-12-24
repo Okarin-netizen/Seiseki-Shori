@@ -714,7 +714,7 @@ ${data.classes.length && s.viewpoints.length ? `<p><button data-act="scPick"${is
   const opts = sel => cols.map((i, n) => `<option value="${n}"${n === sel ? ' selected' : ''}>${esc(i.name)}</option>`).join('');
   return items + `<section><h2>${esc(viewName())} の得点(${periodLabel(period)})</h2>
 ${partialNote()}${missingSetup()}${pasteReport()}
-<details><summary class="note">入れ方: 数字、0、「免」(欠席などで分母から外す)。Excel の範囲も貼り付けられます。押すと、まとめて「免」にできます</summary>
+<details><summary class="note">入れ方: 数字、0、「免」(欠席などで分母から外す)。矢印キーで上下左右のマスへ移れます。Excel の範囲も貼り付けられます。押すと、まとめて「免」にできます</summary>
 <p>まとめて「免」: <select id="exStudent">${students.map(x => `<option value="${x.id}">${esc(fullName(x))}</option>`).join('')}</select> の
  <select id="exFrom">${opts(0)}</select> から <select id="exTo">${opts(cols.length - 1)}</select> までの空欄を <button data-act="exRange">「免」にする</button></p></details>
 <div class="scroll tall" style="margin-top:8px"><table id="grid"><thead><tr><th class="who" rowspan="2">${isAll() ? '組 ' : ''}番号 氏名</th>
@@ -1378,11 +1378,20 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => {
   const el = e.target;
   if (!el.classList.contains('score') || e.isComposing) return;
-  const move = { Enter: e.shiftKey ? -1 : 1, ArrowDown: 1, ArrowUp: -1 }[e.key];
+  const enter = e.key === 'Enter';
+  /* Alt+← は「前のページへ戻る」なので、ほかのキーと一緒に押した矢印はブラウザに任せる */
+  if (!enter && (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)) return;
+  const move = { Enter: [e.shiftKey ? -1 : 1, 0], ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] }[e.key];
   if (!move) return;
   e.preventDefault();
-  const next = document.querySelector(`input.score[data-r="${Number(el.dataset.r) + move}"][data-c="${el.dataset.c}"]`);
-  if (next) { next.focus(); next.select(); } else el.blur();
+  const next = document.querySelector(`input.score[data-r="${Number(el.dataset.r) + move[0]}"][data-c="${Number(el.dataset.c) + move[1]}"]`);
+  /* 画面の上の帯と、固定した見出しと氏名の下に、移った先のマスが隠れないようにする */
+  const grid = $('#grid'), head = grid.tHead;
+  grid.parentElement.style.scrollPadding = `${head.offsetHeight}px 0 0 ${head.querySelector('.who').offsetWidth}px`;
+  document.documentElement.style.scrollPaddingTop = `${$('header').offsetHeight}px`;
+  el.blur(); // 入れた点をここで確定する
+  const to = next || (enter ? null : el); // 矢印は表の端で止まる
+  if (to) { to.focus(); to.select(); }
 });
 
 document.addEventListener('paste', e => {

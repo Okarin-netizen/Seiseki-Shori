@@ -36,9 +36,30 @@ const { chromium } = require('playwright');
   await cell.fill('90'); await cell.press('Enter');
   assert.deepStrictEqual(await row(1), ['A', '—', 'A', '—']);
   assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.r), '2');
+  // 矢印キーで上下左右へ移る。表の端では止まり、入れた点は残る
+  const at = () => page.evaluate(() => { const a = document.activeElement; return a.classList.contains('score') ? `${a.dataset.r},${a.dataset.c}` : ''; });
+  const press = async (...keys) => { for (const k of keys) await page.keyboard.press(k); return at(); };
+  await page.locator('input.score').nth(0).focus();
+  assert.strictEqual(await press('ArrowRight'), '0,1'); assert.strictEqual(await press('ArrowDown'), '1,1');
+  assert.strictEqual(await press('ArrowLeft'), '1,0'); assert.strictEqual(await press('ArrowUp'), '0,0');
+  assert.strictEqual(await press('ArrowLeft', 'ArrowUp'), '0,0');
+  assert.strictEqual(await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown'), '2,2');
+  await page.locator('input.score').nth(0).focus();
+  assert.strictEqual(await press('8', '5', 'ArrowRight'), '0,1'); assert.strictEqual(await page.locator('input.score').nth(0).inputValue(), '85');
+  assert.strictEqual(await press('Shift+ArrowRight'), '0,1');
+  await page.locator('input.score').nth(8).focus(); await press('7', '0', 'ArrowRight');
+  assert.strictEqual(await page.evaluate(() => data.classes[0].students[2].scores[data.items[2].id]), 70);
   // 見本データ
   await page.click('[data-tab=roster]'); await page.click('[data-act=sample]');
-  await page.click('[data-tab=scores]'); await page.screenshot({ path: path.join(tmp, 'scores.png') });
+  await page.click('[data-tab=scores]');
+  // 狭い画面でも、移った先のマスが固定した氏名と見出しの下に隠れない
+  await page.setViewportSize({ width: 700, height: 500 });
+  await page.waitForSelector('#toast', { state: 'hidden' }); // 数秒で消えるお知らせは数えない
+  const shown = () => page.evaluate(() => { const a = document.activeElement, b = a.getBoundingClientRect(); return document.elementFromPoint(b.left + 2, b.top + 2) === a && document.elementFromPoint(b.right - 2, b.bottom - 2) === a; });
+  await page.locator('input.score').first().focus();
+  for (const k of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) for (let i = 0; i < 15; i++) { const p = await press(k); assert(await shown(), `${k} で ${p} のマスが隠れている`); } // 1366×768 を約2倍に拡大した広さ
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.screenshot({ path: path.join(tmp, 'scores.png') });
   await page.click('[data-tab=check]'); await page.screenshot({ path: path.join(tmp, 'check.png') });
   const first = page.locator('[data-act=checked]').first();
   await first.check(); await page.waitForTimeout(100);
