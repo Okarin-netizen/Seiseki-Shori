@@ -1021,7 +1021,7 @@ async function copyText(text, rows) {
 }
 
 /* ---------- データと控え ---------- */
-const GUARDED = { impRun: '名簿の取り込み', stDel: '生徒の削除', classDel: 'クラスの削除', itemDel: '評価項目の削除', itemCopy: '項目を写す操作', scRun: '採点結果の取り込み', vpDel: '観点の削除', exRange: 'まとめて「免」にする操作', resetPoints: '基準点を自動に戻す操作', trialApply: '基準の変更' };
+const GUARDED = { impRun: '名簿の取り込み', stDel: '生徒の削除', classDel: 'クラスの削除', itemDel: '評価項目の削除', itemCopy: '項目を写す操作', scRun: '採点結果の取り込み', vpDel: '観点の削除', exRange: 'まとめて「免」にする操作', resetPoints: '基準点を自動に戻す操作', trialApply: '基準の変更', mgRun: 'ファイルをまとめる操作' };
 const timeText = at => new Date(at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
 /* 消した内容はこのタブの中だけに持つ。共用のPCで、閉じたあとに残さないため */
 function eraseKeys(keys, msg, current) {
@@ -1041,6 +1041,7 @@ function viewData() {
 ${books.length ? `<div class="scroll"><table><tr><th>データ</th><th>生徒</th><th>得点</th><th>最後の変更</th><th>ファイル</th><th></th></tr>
 ${books.map(b => `<tr${b.id === data.id ? ' class="now"' : ''}><td><b>${esc(b.meta.title || '名前なし')}</b>${b.meta.sample ? ' <span class="tag">見本</span>' : ''}</td>${count(b.meta)}<td>${timeText(b.meta.at)}</td><td>${b.meta.unsaved ? '未保存の変更あり' : b.meta.fileName ? '保存済み' : '—'}</td><td class="acts">${b.id === data.id ? '開いています' : `<button data-act="bookOpen" data-id="${esc(b.id)}">開く</button>`} <button class="danger" data-act="bookDel" data-id="${esc(b.id)}">消す</button></td></tr>`).join('')}</table></div>` : '<p>まだデータがありません。</p>'}
 <p><button data-act="bookNew">別の学年・教科のデータを作る(設定だけ写す)</button> <button data-act="newYear"${data.classes.length ? '' : ' disabled'}>新しい年度のデータを作る(設定と名簿だけ写す)</button></p></section>
+${viewMerge()}
 <section><h2>前の状態に戻す(${esc(titleParts(data).join(' ') || '今のデータ')})</h2>
 <p class="note">変更している間は約10分ごとに、大きな操作では直前に、控えが自動で残ります。残るのは新しい20回分と、それより前は1日1回分(10日分)までです。容量が足りないときは、古い控えから消えます。戻したあとでも、戻す前の状態にまた戻せます。</p>
 ${snaps.length ? `<div class="scroll" style="max-height:50vh"><table><tr><th>日時</th><th>控えの内容</th><th>生徒</th><th>得点</th><th></th></tr>
@@ -1154,7 +1155,8 @@ const changeActions = {
   scOver: el => { scoreImport.over = el.checked ? scorePlan().overKey : ''; return 'view'; },
   copyCol: el => { (copyCols || (copyCols = {}))[el.dataset.key] = el.checked; return 'view'; },
   csvNotes: el => { csvNotes = el.checked; return 'view'; },
-  ...reportChanges
+  ...reportChanges,
+  ...mergeChanges
 };
 
 const clickActions = {
@@ -1307,7 +1309,8 @@ const clickActions = {
   copyGuest: el => copyText(tsv([findStudent(el.dataset.id)]), 1),
   csv: () => download(fileLabel(periodLabel(period)) + '.csv', buildCsv(csvNotes), 'text/csv'),
   csvAll: () => download(fileLabel('評定一覧') + '.csv', buildRatingsCsv(), 'text/csv'),
-  ...reportClicks
+  ...reportClicks,
+  ...mergeClicks
 };
 
 document.addEventListener('toggle', e => { if (e.target.id === 'items') itemsOpen = e.target.open; }, true);
@@ -1359,6 +1362,7 @@ document.addEventListener('change', e => {
     readTableFile(f, rows => startScores(rows, f.name), badFile(() => { scoreImport = null; }), 'Excel で開いて得点の表に貼').finally(() => { el.value = ''; });
     return;
   }
+  if (el.id === 'mergeFiles' && el.files.length) { readMergeFiles([...el.files]).finally(() => { el.value = ''; }); return; }
   if (el.id === 'fileOpen' && el.files[0]) {
     openData(el.files[0], null).finally(() => { el.value = ''; });
     return;
