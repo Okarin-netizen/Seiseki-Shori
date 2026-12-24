@@ -3,6 +3,7 @@ const fs = require('fs'), assert = require('assert'), path = require('path');
 const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
+const openFold = require('./test-open.js');
 const C = new Function(fs.readFileSync(__dirname + '/core.js', 'utf8') + ';return {defaultSettings,distribution,itemMean,readSchoolTable,compareSchool,evaluatePeriod,parseTable,splitTable};')();
 
 // 分布: 転出は数えない。評価の出ない生徒は空欄に入る
@@ -74,7 +75,7 @@ console.log('分布と照らし合わせの計算 OK');
   const view = v => page.click(`[data-act=resView][data-v=${v}]`);
   const text = s => page.locator(s).innerText();
   const fits = async name => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.scroll,.cards>div')].every(e => e.scrollWidth <= e.clientWidth)), '横にはみ出す: ' + name);
-  await page.click('[data-act=sample]'); await page.click('[data-tab=result]');
+  await openFold(page, 'read'); await page.click('[data-act=sample]'); await page.click('[data-tab=result]');
 
   // 分布: 画面の人数が、得点の表の評価を数えた人数と同じ
   await view('stats'); await fits('分布'); await shot('stats');
@@ -97,13 +98,13 @@ console.log('分布と照らし合わせの計算 OK');
   await page.click('[data-tab=result]'); assert.strictEqual(await page.inputValue('[data-act=trial][data-key=rate][data-i="0"]'), '75'); assert.strictEqual(await page.locator('#trialResult').count(), 0);
 
   // 1人分の内訳: 要確認の氏名から開く。手直しと理由が載り、メモは載らない
-  await page.click('[data-tab=check]'); await page.locator('[data-act=sheetOpen]', { hasText: '汐見' }).first().click();
-  assert((await text('#sheet')).includes('汐見')); assert(!(await text('#sheet')).includes('出席の状況'));
+  await page.click('[data-tab=check]'); await page.locator('[data-act=sheetOpen]', { hasText: '木村' }).first().click();
+  assert((await text('#sheet')).includes('木村')); assert(!(await text('#sheet')).includes('出席の状況'));
   await page.evaluate(() => { const s = findStudent(sheetId); s.scores = { i1: 40, i2: '免', i3: 30.5, i4: 20, i5: 18 }; data.items[0].weight = 2; Object.assign(editState(s), { override: { 3: { v2: 'A' } }, reason: '作品がよい' }); changed(); render(); });
   let body = await text('#sheet');
   for (const t of ['80 / 100', '80.0%', '50.5 / 100', '50.5%', '免', '未入力', 'A: 75%以上', '自動では B', '思考・判断・表現: B → A', '理由: 作品がよい', 'A(3) + A(3) + A(3) = 9']) assert(body.includes(t), t + '\n' + body);
   await fits('内訳'); await shot('sheet');
-  await page.click('[data-act=sheetMove][data-d="1"]'); assert(!(await text('#sheet')).includes('汐見'));
+  await page.click('[data-act=sheetMove][data-d="1"]'); assert(!(await text('#sheet')).includes('木村'));
   await page.selectOption('[data-act=sheetPick]', { index: 2 }); await page.waitForTimeout(100); assert((await text('#sheet')).includes('保留のため'));
   await page.selectOption('[data-act=sheetPick]', { index: 0 }); await page.selectOption('#periodSel', 'year'); await page.click('[data-tab=settings]'); await page.selectOption('[data-act=yearMethod]', 'average'); await page.waitForTimeout(100);
   await page.fill('[data-act=termWeight][data-t="3"]', '0'); await page.click('h1'); await page.waitForTimeout(100);
@@ -125,7 +126,7 @@ console.log('分布と照らし合わせの計算 OK');
   await page.pdf({ path: path.join(tmp, 'list.pdf'), preferCSSPageSize: true }); await shot('list');
 
   // 照らし合わせ: アプリでコピーした表をそのまま貼れば「同じ」、1行ずらすと知らせる
-  await page.click('[data-tab=data]'); await page.click('[data-act=wipe]'); await page.click('[data-tab=roster]'); await page.click('[data-act=sample]'); await page.selectOption('#classSel', { index: 1 });
+  await page.click('[data-tab=data]'); await page.click('[data-act=wipe]'); await page.click('[data-tab=roster]'); await openFold(page, 'read'); await page.click('[data-act=sample]'); await page.selectOption('#classSel', { index: 1 });
   await page.click('[data-tab=result]'); await view('transfer'); await page.click('[data-act=copyAll]'); await page.waitForTimeout(200);
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   const run = async t => { if (!(await page.locator('.verify').evaluate(e => e.open))) await page.click('.verify summary'); await page.fill('.verify textarea', t); await page.click('[data-act=verifyRun]'); };

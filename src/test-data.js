@@ -3,6 +3,7 @@ const fs = require('fs'), assert = require('assert'), path = require('path');
 const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
+const openFold = require('./test-open.js');
 
 (async () => {
   const browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' } });
@@ -19,7 +20,7 @@ const { chromium } = require('playwright');
   const names = p => p.evaluate(() => data.classes.flatMap(c => c.students.map(s => s.name)));
   const books = p => p.evaluate(() => listBooks().map(b => b.meta.title).sort());
   const snaps = p => p.evaluate(() => snapKeys(data.id).map(k => readEntry(k).meta.label));
-  const roster = async (p, text) => { await p.click('[data-tab=roster]'); await p.fill('#paste', text); await p.click('[data-act=pasteRead]'); await p.click('[data-act=impRun]'); };
+  const roster = async (p, text) => { await p.click('[data-tab=roster]'); await openFold(p, 'read'); await p.fill('#paste', text); await p.click('[data-act=pasteRead]'); await p.click('[data-act=impRun]'); };
   const save = async (p, name) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#btnSave').then(() => p.evaluate(() => { const b = document.querySelector('#passPlain'); if (b) b.click(); }))]); const to = path.join(tmp, name); await d.saveAs(to); return [to, d.suggestedFilename()]; };
 
   // 元に戻す、控えの一覧
@@ -39,7 +40,7 @@ const { chromium } = require('playwright');
   await page.reload(); await page.click('[data-tab=data]');
   assert((await snaps(page)).includes('生徒の削除の前'));
   await page.screenshot({ path: path.join(tmp, 'data.png') });
-  await page.locator('tr', { hasText: '生徒の削除の前' }).locator('[data-act=snapOpen]').click();
+  await openFold(page, 'snaps'); await page.locator('tr', { hasText: '生徒の削除の前' }).locator('[data-act=snapOpen]').click();
   assert.deepStrictEqual(await names(page), ['見本 一郎', '見本 二郎']);
   assert.strictEqual((await snaps(page))[0], '前の状態に戻す操作の前');
 
@@ -50,7 +51,7 @@ const { chromium } = require('playwright');
   assert.strictEqual(await page.inputValue('#subject'), '技術');
   await roster(page, '学年\t組\t番号\t氏名\n1\t1\t1\t見本 花子');
   assert.deepStrictEqual(await books(page), ['2026年度 1年 技術', '2026年度 2年 技術']);
-  await page.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 花子'); await page.click('[data-act=pasteRead]');
+  await openFold(page, 'read'); await page.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 花子'); await page.click('[data-act=pasteRead]');
   assert((await page.textContent('#main')).includes('この名簿は2年ですが、今開いているのは1年のデータです'));
   await page.click('[data-act=impCancel]');
   await page.setInputFiles('#fileOpen', file2); await page.waitForTimeout(200); // 同じデータのファイルは、同じ所に開く
@@ -68,7 +69,7 @@ const { chromium } = require('playwright');
   await page.click('[data-act=undo]');
   assert.strictEqual((await books(page)).length, 3); assert.strictEqual((await names(page)).length, 2);
   // 実際のデータがあるときの見本は、別のデータとして開く
-  await page.click('[data-tab=roster]'); await page.click('[data-act=sample]'); await page.click('[data-act=sample]');
+  await page.click('[data-tab=roster]'); await openFold(page, 'read'); await page.click('[data-act=sample]'); await openFold(page, 'read'); await page.click('[data-act=sample]');
   assert.strictEqual((await books(page)).length, 4);
   await ctx.close();
 
@@ -121,7 +122,7 @@ const { chromium } = require('playwright');
 
   // 学年と調査書は、各学期の評定を並べて見ながら全員分を決められる
   ctx = await newCtx(); page = await open(ctx);
-  await page.click('[data-act=sample]'); await page.selectOption('#classSel', { index: 1 });
+  await openFold(page, 'read'); await page.click('[data-act=sample]'); await page.selectOption('#classSel', { index: 1 });
   for (const key of ['year', 'report']) {
     await page.selectOption('#periodSel', key); await page.click('[data-tab=check]');
     await page.selectOption('[data-act=checkFilter]', '全員'); await page.waitForTimeout(50);

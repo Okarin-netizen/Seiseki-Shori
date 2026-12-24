@@ -3,6 +3,7 @@ const fs = require('fs'), assert = require('assert'), path = require('path');
 const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
+const openFold = require('./test-open.js');
 
 (async () => {
   const browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' } });
@@ -20,7 +21,7 @@ const { chromium } = require('playwright');
   };
   const roster = async page => {
     await page.click('[data-tab=roster]');
-    await page.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎'); await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]');
+    await openFold(page, 'read'); await page.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎'); await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]');
     await page.fill('#subject', '技術'); await page.press('#subject', 'Tab'); await page.waitForTimeout(50);
   };
   const names = page => page.evaluate(() => allStudents(data).map(s => s.name));

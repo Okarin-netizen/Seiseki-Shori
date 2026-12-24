@@ -3,6 +3,7 @@ const fs = require('fs'), assert = require('assert'), path = require('path');
 const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
+const openFold = require('./test-open.js');
 const C = new Function(fs.readFileSync(__dirname + '/core.js', 'utf8') + ';return {defaultSettings,parseTable,readScoreTable,matchScores,scoreCells,guessVp,vpShort,testNameOf,copyItems};')();
 
 // 電子採点システム君の採点表(21_analysis_csv.js の scCsv)と同じ形。氏名は架空
@@ -72,7 +73,7 @@ assert.deepStrictEqual(copied, [{ id: 'n0', name: '2学期中間', vp: 'v1', ter
   page.on('pageerror', e => errors.push(e.message));
   page.on('dialog', d => { said.push(d.message()); d.accept(); });
   await page.goto(require('url').pathToFileURL(index).href);
-  await page.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎\n2\t1\t3\t見本 三郎\n2\t1\t4\t見本 四郎\n2\t2\t1\t見本 五郎\n2\t2\t2\t見本 六郎');
+  await openFold(page, 'read'); await page.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎\n2\t1\t3\t見本 三郎\n2\t1\t4\t見本 四郎\n2\t2\t1\t見本 五郎\n2\t2\t2\t見本 六郎');
   await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]'); await page.click('[data-tab=scores]');
   const put = async (name, text) => { fs.writeFileSync(path.join(tmp, name), text); await page.setInputFiles('#scoreFile', path.join(tmp, name)); await page.waitForTimeout(200); };
   const main = () => page.textContent('#main');
