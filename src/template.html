@@ -115,13 +115,14 @@ td.acts{white-space:nowrap}.addrow input{margin-right:6px}
 #grid thead th{word-break:auto-phrase}
 #notice .alert{margin:6px 0 2px;padding:4px 12px}
 th.vp{white-space:normal;word-break:auto-phrase;max-width:11em}th.ref{line-height:1.3}.ref{text-align:center;padding:3px 6px}
+ul.list{margin:4px 0 0;padding-left:1.3em;max-height:10em;overflow:auto}
 tr.now td{background:var(--accbg)}
 </style>
 </head>
 <body>
 <header>
   <div class="bar">
-    <h1>成績処理<span class="note">(試作版 ver 0.9.0)</span></h1>
+    <h1>成績処理<span class="note">(試作版 ver 0.10.0)</span></h1>
     <label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
     <label>教科 <input id="subject" size="6" placeholder="例: 数学"></label>
@@ -132,15 +133,17 @@ tr.now td{background:var(--accbg)}
     <button id="btnSaveAs">別名で保存</button>
     <button id="btnOpen">ファイルを開く</button>
     <input type="file" id="fileOpen" accept=".json" hidden>
+    <input type="file" id="scoreFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
   </div>
   <div class="bar"><nav id="tabs"></nav><span style="flex:1"></span><span id="saveState" class="note"></span></div>
   <div id="notice"></div>
 </header>
 <main id="main"></main>
 <footer class="note" style="text-align:center;padding:12px">
-<div>ver 0.9.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.10.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary style="cursor:pointer">更新履歴</summary>
 <table style="margin:8px auto;text-align:left">
+<tr><td>ver 0.10.0</td><td>2026-12-24</td><td>電子採点システム君の採点表(CSV)から点を入れられるように。学籍番号で生徒を照らし合わせ、観点ごとの項目を満点つきで作る。合わない生徒、氏名の違い、欠席、変わる点は、入れる前に一覧で確かめられる。番号と氏名のある Excel や CSV も同じ手順で取り込める。評価項目は、ほかの学期から写す、テスト1回分をまとめて足す、順番を入れ替えることができるように</td></tr>
 <tr><td>ver 0.9.0</td><td>2026-12-24</td><td>前の状態に戻せるように。控えを時刻つきで何回分も残し、「データと控え」から戻せる。大きな操作の直後には「元に戻す」を表示。年度と学年の欄を足し、学年ごとのデータを切り替えられるように。同じデータを2つのタブで開いたら知らせ、内容をそろえる。得点率の表示を切り捨てに変更。外への通信を禁止する設定を追加。学年と調査書の評定は、「4 要確認」で各学期の評定を並べて見ながら、全員分を決められるように</td></tr>
 <tr><td>ver 0.8.0</td><td>2026-12-24</td><td>学籍番号を追加。名簿の学籍番号の列を読み込むか、学年・組・出席番号から作る。名簿の一覧と CSV にも表示</td></tr>
 <tr><td>ver 0.7.0</td><td>2026-12-24</td><td>名簿を使いやすく。Excel(.xlsx)の名簿をそのまま読み込み、ひな形のダウンロード、生徒を1人ずつ直す・足す・消す、転出の印、名簿の CSV 保存を追加。学年の列がある名簿や「所属学級」の列にも対応</td></tr>

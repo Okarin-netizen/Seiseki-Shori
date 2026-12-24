@@ -340,3 +340,102 @@ function sameData(a, b) {
   const ids = new Set(a.classes.flatMap(c => c.students.map(s => s.id)));
   return b.classes.some(c => c.students.some(s => ids.has(s.id)));
 }
+
+/* ---------- 採点結果の取り込み ---------- */
+const plainText = v => String(v == null ? '' : v).normalize('NFKC').replace(/\s/g, '');
+
+/* 項目名に付ける観点の短い名前(知識・思考・主体)。頭の2文字が重なるときは名前のまま */
+function vpShort(viewpoints, id) {
+  const name = (viewpoints.find(v => v.id === id) || { name: '' }).name, two = name.slice(0, 2);
+  return viewpoints.filter(v => v.name.slice(0, 2) === two).length > 1 ? name : two;
+}
+/* 列の見出しから観点を選ぶ。決められなければ '' */
+function guessVp(label, viewpoints) {
+  const t = plainText(label), same = viewpoints.find(v => plainText(v.name) === t);
+  if (same) return same.id;
+  if (/率|判定|評価|評定|順位|偏差|正誤|平均/.test(t)) return '';
+  for (const [col, vp] of [[/知識|知技|^知$/, /知識/], [/思考|思判|^思$/, /思考/], [/主体|態度|^[態主]$/, /主体|態度/]]) {
+    const hit = viewpoints.filter(v => vp.test(v.name));
+    if (col.test(t) && hit.length === 1) return hit[0].id;
+  }
+  return '';
+}
+/* 「採点結果_中間テスト_20261224.csv」→「中間テスト」 */
+const testNameOf = file => String(file).replace(/\.[^.]*$/, '').replace(/\s*\(\d+\)$/, '').replace(/^採点結果_/, '').replace(/_\d{8}$/, '').replace(/_交流の生徒$/, '');
+
+/* 得点の表を読む。電子採点システム君の採点結果(saiten)か、学籍番号または番号と氏名の列がある表。読めなければ null */
+function readScoreTable(rows) {
+  const h = findHeaderRow(rows);
+  if (h < 0) return null;
+  const head = rows[h].map(plainText), find = re => head.findIndex(x => re.test(x));
+  const at = { sid: find(/^(学籍番号|生徒番号)$/), no: find(/^(番号|出席番号)$/), name: find(/^(氏名|名前|生徒氏名|生徒名|姓)$/), name2: find(/^名$/), grade: find(/^学年$/), klass: find(/^(組|クラス|学級|学級名|クラス名|所属学級|在籍学級)$/), state: find(/^区分$/) };
+  if (at.sid < 0 && (at.no < 0 || at.name < 0)) return null;
+  const get = (r, i) => (i >= 0 ? String(r[i] || '').trim() : '');
+  const saiten = at.sid >= 0 && at.state >= 0 && head.includes('得点');
+  let body = rows.slice(h + 1);
+  if (saiten) {
+    /* 生徒の行の下に続く、問ごとと観点ごとの集計は読まない */
+    const end = body.findIndex(r => /^(問|問\(記述\)|区分|観点)$/.test(plainText(r[0])));
+    if (end >= 0) body = body.slice(0, end);
+  }
+  const isFull = r => [at.sid, at.no, at.name].some(i => /満点/.test(get(r, i)));
+  const full = body.find(isFull);
+  const list = body.filter(r => !isFull(r)).map(r => ({
+    sid: get(r, at.sid).normalize('NFKC'), no: get(r, at.no).normalize('NFKC'), name: [get(r, at.name), get(r, at.name2)].filter(Boolean).join(' '),
+    cls: splitClass(get(r, at.grade), get(r, at.klass)), state: saiten ? get(r, at.state) : '',
+    pending: saiten && r.some(x => String(x).trim() === '未採点'), cells: r
+  })).filter(r => r.sid || r.name);
+  let picks;
+  if (saiten) {
+    /* 観点の列は「区分」の後ろにあり、「○○ 得点率(%)」の列が対になっている */
+    picks = head.map((_, i) => i).filter(i => i > at.state && head[i] && head.indexOf(head[i], at.state + 1) === i && head.includes(head[i] + '得点率(%)'));
+    if (!picks.length) picks = [head.indexOf('得点')];
+  } else {
+    const ids = Object.values(at);
+    picks = head.map((_, i) => i).filter(i => !ids.includes(i) && !/^(転出|転出日|転出した日|ふりがな|フリガナ|性別)$/.test(head[i]) && list.some(r => typeof parseScore(r.cells[i]) === 'number'));
+  }
+  const cols = picks.map(i => { const m = full ? parseScore(full[i]) : null; return { i, label: get(rows[h], i) || `${i + 1}列目`, max: typeof m === 'number' && m > 0 ? m : null }; });
+  return { saiten, hasName: at.name >= 0, rows: list, cols };
+}
+
+/* 表の行と名簿の生徒を結ぶ。people は [{ s: 生徒, cname: 組 }]。
+   学籍番号で探し、どちらかに学籍番号がないときだけ番号と氏名の両方で探す。決められない行は why に理由を入れる */
+function matchScores(rows, people) {
+  const out = rows.map(row => {
+    const sid = plainText(row.sid);
+    let hit = sid ? people.filter(p => plainText(p.s.sid) === sid) : [];
+    if (!hit.length && row.no && row.name) {
+      const names = [classLabel(row.cls, false), classLabel(row.cls, true)];
+      hit = people.filter(p => !(sid && p.s.sid) && plainText(p.s.no) === plainText(row.no) && plainText(p.s.name) === plainText(row.name) && (!row.cls.k || names.includes(p.cname)));
+    }
+    if (hit.length === 1) return { row, student: hit[0].s, nameDiff: !!row.name && plainText(row.name) !== plainText(hit[0].s.name), why: '' };
+    return { row, student: null, nameDiff: false, why: hit.length ? '名簿に同じ番号の生徒が2人以上います' : sid ? 'この学籍番号の生徒が名簿にいません' : '番号と氏名の合う生徒が名簿にいません' };
+  });
+  for (const m of out) if (m.student && out.some(x => x !== m && x.student === m.student)) m.why = '同じ生徒の行が2つ以上あります';
+  for (const m of out) if (m.student && !m.why && m.row.pending) m.why = '記述に未採点が残っています';
+  return out;
+}
+
+/* 入れる点を決める。cols は [{ i: 列, max: 満点, itemId: 入れる先(新しい項目は null) }]。空欄では今の点を消さない */
+function scoreCells(match, cols, exAbsent) {
+  const cells = [], errors = [];
+  let absent = false;
+  cols.forEach((c, n) => {
+    const text = plainText(match.row.cells[c.i]);
+    const before = c.itemId ? match.student.scores[c.itemId] : undefined;
+    let after = parseScore(text);
+    if (match.row.state === '転出' || text === '転出') after = '';
+    else if (match.row.state === '欠席' || /^(\*|欠|欠席)$/.test(text)) { absent = true; after = exAbsent && before === undefined ? '免' : ''; }
+    else if (after === null) errors.push(`「${text}」は読み取れません`);
+    else if (typeof after === 'number' && c.max && after > c.max) { errors.push(`${after}点は満点の${c.max}を超えています`); after = null; }
+    if (after !== '' && after !== null && after !== before) cells.push({ n, before, after });
+  });
+  return { cells, errors, absent };
+}
+
+/* 前の学期の項目を写す。同じ名前と観点の項目がもうあれば写さない */
+function copyItems(items, from, to, labels, newId) {
+  const have = items.filter(i => i.term === to);
+  return items.filter(i => i.term === from).map(i => ({ ...i, id: newId(), term: to, name: i.name.split(labels[from]).join(labels[to]) }))
+    .filter(n => !have.some(i => i.vp === n.vp && i.name === n.name));
+}
