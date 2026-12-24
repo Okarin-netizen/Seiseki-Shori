@@ -210,7 +210,7 @@ function reasonsOf(student, state, result) {
 }
 
 function needsCheck(student, state, result) {
-  if (student.moved) return false;
+  if (isAway(student)) return false;
   return state.hold || student.skip || student.flag || result.marks.length > 0;
 }
 
@@ -305,8 +305,25 @@ function noFromSid(sid, grade, klass) {
   return n && [false, true].some(wide => makeSid(grade, klass, n, wide) === sid) ? String(n) : '';
 }
 
-/* 転記の表に入れない生徒(飛ばす・転出) */
-const isOut = student => !!(student.skip || student.moved);
+/* 成績を付けない生徒(転出・交流学級で授業を受けていない)と、転記の表に入れない生徒(飛ばすも含む) */
+const isAway = student => !!(student.moved || student.off);
+const isOut = student => !!(student.skip || isAway(student));
+
+/* 特別支援学級らしい名前か。違うときは画面で印を付け直せる */
+const isSupportName = name => /支援|特支|知的|情緒|自閉|肢体|病弱|弱視|難聴|言語/.test(name);
+
+/* 校務に貼る順番。交流の生徒(kr)は、先生が校務での位置(after: 'last' か前の生徒の id)を選ぶまで apart に分け、
+   ほかの生徒の行をずらさない */
+function transferOrder(students) {
+  const list = students.filter(s => !s.kr), apart = [], last = [];
+  for (const s of students.filter(x => x.kr)) {
+    let i = list.findIndex(x => !x.kr && x.id === s.after);
+    if (s.after === 'last') last.push(s);
+    else if (!s.after || i < 0) apart.push(s);
+    else { while (list[i + 1] && list[i + 1].kr) i++; list.splice(i + 1, 0, s); }
+  }
+  return { list: [...list, ...last], apart };
+}
 
 /* 転記を飛ばす生徒の位置で区切る */
 function transferBlocks(students) {
@@ -421,10 +438,16 @@ function matchScores(rows, people) {
       const names = [classLabel(row.cls, false), classLabel(row.cls, true)];
       hit = people.filter(p => !(sid && p.s.sid) && plainText(p.s.no) === plainText(row.no) && plainText(p.s.name) === plainText(row.name) && (!row.cls.k || names.includes(p.cname)));
     }
+    /* 交流の生徒は、名簿に交流学級での学籍番号がないことが多い。同じ氏名の生徒がほかにいないときだけ氏名で結ぶ */
+    if (!hit.length && row.name) {
+      const same = people.filter(p => plainText(p.s.name) === plainText(row.name));
+      if (same.length === 1 && same[0].s.kr && !(sid && same[0].s.sid)) hit = same;
+    }
     if (hit.length === 1) return { row, student: hit[0].s, nameDiff: !!row.name && plainText(row.name) !== plainText(hit[0].s.name), why: '' };
     return { row, student: null, nameDiff: false, why: hit.length ? '名簿に同じ番号の生徒が2人以上います' : sid ? 'この学籍番号の生徒が名簿にいません' : '番号と氏名の合う生徒が名簿にいません' };
   });
   for (const m of out) if (m.student && out.some(x => x !== m && x.student === m.student)) m.why = '同じ生徒の行が2つ以上あります';
+  for (const m of out) if (m.student && !m.why && m.student.off) m.why = '名簿で「授業を受けていない」にした生徒です';
   for (const m of out) if (m.student && !m.why && m.row.pending) m.why = '記述に未採点が残っています';
   return out;
 }
@@ -454,22 +477,22 @@ function copyItems(items, from, to, labels, newId) {
 }
 
 /* ---------- 分布と集計 ---------- */
-/* 評価と評定の人数。転出は数えない。'' は評価の出ていない人数 */
+/* 評価と評定の人数。転出と、授業を受けていない生徒は数えない。'' は評価の出ていない人数 */
 function distribution(students, items, settings, period) {
   const count = keys => Object.fromEntries([...keys, ''].map(k => [k, 0]));
   const out = { n: 0, h: count([5, 4, 3, 2, 1]) };
   for (const v of settings.viewpoints) out[v.id] = count(GRADES[settings.scale]);
   for (const st of students) {
-    if (st.moved) continue;
+    if (isAway(st)) continue;
     const r = evaluatePeriod(st, items, settings, period);
     out.n++; out.h[r.hyotei || '']++;
     for (const v of settings.viewpoints) out[v.id][r.vp[v.id].grade || '']++;
   }
   return out;
 }
-/* 項目の平均点。点が入っている生徒だけで出す(免・空欄・転出は除く) */
+/* 項目の平均点。点が入っている生徒だけで出す(免・空欄・転出・授業を受けていない生徒は除く) */
 function itemMean(students, itemId) {
-  const list = students.filter(s => !s.moved).map(s => s.scores[itemId]).filter(v => typeof v === 'number');
+  const list = students.filter(s => !isAway(s)).map(s => s.scores[itemId]).filter(v => typeof v === 'number');
   return { n: list.length, mean: list.length ? list.reduce((a, v) => a + v, 0) / list.length : null };
 }
 
@@ -493,9 +516,11 @@ function readSchoolTable(text, students, viewpoints, cols, picked = {}) {
   }
   const nameOf = r => (name ? name.map(i => at(r, i)).join('') : '');
   /* 番号の列。評定の 1〜5 と取り違えないよう、氏名の左か、違う番号が6つ以上並ぶ列だけにする */
-  const nos = students.map(s => plainText(s.no));
+  /* 交流の生徒の番号は元の学級のものなので、番号だけでは結ばない */
+  const { list: order, apart } = transferOrder(students), own = students.filter(s => !s.kr);
+  const nos = own.map(s => plainText(s.no));
   let no = head.findIndex(x => /^(番号|出席番号)$/.test(x));
-  if (no < 0 && name) no = all.findIndex(i => i < name[0] && body.every(r => { const hit = byName(nameOf(r)); return hit.length !== 1 || at(r, i) === plainText(hit[0].no); }));
+  if (no < 0 && name) no = all.findIndex(i => i < name[0] && body.every(r => { const hit = byName(nameOf(r)); return hit.length !== 1 || hit[0].kr || at(r, i) === plainText(hit[0].no); }));
   if (no < 0 && !name) no = all.findIndex(i => { const v = body.map(r => at(r, i)).filter(Boolean); return v.length > 5 && new Set(v).size === v.length && v.every(x => nos.includes(x)); });
   /* 評価の列 */
   /* 氏名や番号より左の列(学年や組)は、評価の列とみなさない */
@@ -508,11 +533,12 @@ function readSchoolTable(text, students, viewpoints, cols, picked = {}) {
     if (rest.length === cols.length) guess = rest; else if (like.length === cols.length) guess = like;
   }
   const map = Object.fromEntries(cols.map((c, n) => [c.key, picked[c.key] ?? guess[n]]));
-  const out = { width, head, map, byRow: !name && no < 0, pairs: [], unknown: [], nameDiff: [], missing: [], count: null };
+  const out = { width, head, map, byRow: !name && no < 0, pairs: [], unknown: [], nameDiff: [], missing: [], apart: [], count: null };
   const cells = r => Object.fromEntries(cols.map(c => [c.key, map[c.key] < 0 ? null : plainGrade(at(r, map[c.key]))]));
   if (out.byRow) {
     /* 行の数が、貼った行数か、校務に残る人数か、名簿の全員と合うときだけ比べる */
-    const lists = [students.filter(s => !isOut(s)), students.filter(s => !s.moved), students];
+    const lists = [order.filter(s => !isOut(s)), order.filter(s => !s.moved), order];
+    out.apart = apart.filter(s => !isOut(s));
     const blank = r => !r.some(Boolean);
     let n = body.length;
     while (n > 0 && !lists.some(l => l.length === n) && blank(body[n - 1])) n--;
@@ -527,18 +553,19 @@ function readSchoolTable(text, students, viewpoints, cols, picked = {}) {
   for (const r of body) {
     const n = no >= 0 ? at(r, no) : '', nm = nameOf(r);
     if (!n && !nm) continue;
-    let hit = name ? byName(nm) : students.filter(s => plainText(s.no) === n);
+    let hit = name ? byName(nm) : own.filter(s => plainText(s.no) === n);
     if (hit.length > 1 && n) hit = hit.filter(s => plainText(s.no) === n);
     hit = hit.filter(s => !used.has(s));
     if (hit.length === 1) add(r, hit[0]); else later.push([r, n, nm]);
   }
   /* 氏名が合わない行は、残った生徒と番号で結び、氏名の違いを知らせる */
   for (const [r, n, nm] of later) {
-    const hit = n ? students.filter(s => !used.has(s) && plainText(s.no) === n) : [];
+    const hit = n ? own.filter(s => !used.has(s) && plainText(s.no) === n) : [];
     if (name && hit.length === 1 && !byName(nm).length) { add(r, hit[0]); out.nameDiff.push({ student: hit[0], name: nm }); } else out.unknown.push([n, nm].filter(Boolean).join(' '));
   }
   out.pairs.sort((a, b) => body.indexOf(a.r) - body.indexOf(b.r));
-  out.missing = students.filter(s => !isOut(s) && !used.has(s));
+  out.missing = order.filter(s => !isOut(s) && !used.has(s));
+  out.apart = apart.filter(s => !isOut(s) && !used.has(s));
   return out;
 }
 
