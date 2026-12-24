@@ -312,3 +312,31 @@ function csvCell(v) {
   if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
   return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
 }
+
+/* 得点率の表示は切り捨て。四捨五入だと、79.95% が「80.0%」と出るのに B になる */
+const rateText = rate => (Math.floor(rate * 10 + 1e-6) / 10).toFixed(1);
+
+/* 4月始まりの年度 */
+const schoolYear = d => String(d.getFullYear() - (d.getMonth() < 3 ? 1 : 0));
+const GRADE_NAMES = ['1年', '2年', '3年', '4年', '5年', '6年', '複数学年'];
+const titleParts = d => [d.year ? `${d.year}年度` : '', d.grade, String(d.subject || '').trim()].filter(Boolean);
+
+/* 残す控えの時刻を選ぶ。新しい20回分と、それより前は1日に1回分を10日分 */
+function thinSnaps(times) {
+  const list = [...times].sort((a, b) => b - a), days = new Set();
+  return list.filter((t, i) => {
+    if (i < 20) return true;
+    const day = new Date(t).toDateString();
+    if (days.has(day) || days.size >= 10) return false;
+    days.add(day);
+    return true;
+  });
+}
+
+/* 同じデータか。年度・学年・教科がどちらにもあって違えば、別のデータとして扱う */
+function sameData(a, b) {
+  if (['year', 'grade', 'subject'].some(k => a[k] && b[k] && a[k] !== b[k])) return false;
+  if (a.id && a.id === b.id) return true;
+  const ids = new Set(a.classes.flatMap(c => c.students.map(s => s.id)));
+  return b.classes.some(c => c.students.some(s => ids.has(s.id)));
+}
