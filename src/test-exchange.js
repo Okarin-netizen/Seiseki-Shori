@@ -1,0 +1,119 @@
+// 特別支援学級の生徒を交流学級で成績処理するテスト(計算と画面)
+const fs = require('fs'), assert = require('assert'), path = require('path');
+const { chromium } = require('playwright');
+const core = fs.readFileSync(path.join(__dirname, 'core.js'), 'utf8');
+const C = new Function(core + ';return {transferOrder,matchScores,readSchoolTable,compareSchool,needsCheck,isSupportName};')();
+const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
+
+/* 校務に貼る順番。交流の生徒は、位置を選ぶまで分ける */
+const p = (id, rest) => ({ id, no: id.slice(1), name: '見本' + id, sid: '', ...rest });
+const ids = list => { const o = C.transferOrder(list); return [o.list.map(s => s.id).join(), o.apart.map(s => s.id).join()]; };
+const base = [p('s1'), p('s2'), p('s3')], kr = (id, after) => p(id, { kr: true, home: '特別支援知的', after });
+assert.deepStrictEqual(ids([...base, kr('k1')]), ['s1,s2,s3', 'k1']);
+assert.deepStrictEqual(ids([...base, kr('k1', 's1'), kr('k2', 's1'), kr('k3', 'last'), kr('k4', 'いない')]), ['s1,k1,k2,s2,s3,k3', 'k4']);
+/* 採点表とは、学籍番号がなくても、同じ氏名がほかにいなければ結ぶ */
+const row = (sid, name) => ({ sid, no: '', name, cls: { g: '', k: '' }, cells: [] });
+const people = list => list.map(s => ({ s, cname: '1組' }));
+assert.strictEqual(C.matchScores([row('2138', '見本k1')], people([...base, kr('k1')]))[0].student.id, 'k1');
+assert.strictEqual(C.matchScores([row('2138', '見本k1')], people([...base, kr('k1'), p('s9', { name: '見本k1' })]))[0].student, null);
+assert.strictEqual(C.matchScores([row('2138', '見本s1')], people(base))[0].student, null);
+assert(C.matchScores([row('2101', '')], people([p('s1', { sid: '2101', off: true })]))[0].why);
+assert.strictEqual(C.needsCheck({ off: true, flag: true }, { hold: false }, { marks: ['未入力あり'] }), false);
+/* 照らし合わせ。番号だけの表で、交流の1番を学級の1番と取り違えない */
+const cols = [{ key: 'h', label: '評定' }], seven = [1, 2, 3, 4, 5, 6].map(n => p('s' + n));
+const t = C.readSchoolTable('番号\t評定\n' + seven.map(s => `${s.no}\t3`).join('\n'), [...seven, kr('k1')], [], cols);
+assert.strictEqual(t.pairs.length, 6); assert.deepStrictEqual([t.unknown.length, t.missing.length, t.apart.length], [0, 0, 1]);
+const byRow = C.readSchoolTable('3\n3\n5\n3', [...base, kr('k1', 's2')], [], cols);
+assert.deepStrictEqual(byRow.pairs.map(x => x.student.id), ['s1', 's2', 'k1', 's3']);
+
+(async () => {
+  const browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' } });
+  const ctx = await browser.newContext({ acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'], viewport: { width: 1366, height: 768 } });
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('dialog', d => d.accept());
+  await page.goto(require('url').pathToFileURL(path.join(__dirname, '..', 'index.html')).href);
+  const school = '学年\t組\t番号\t氏名\n1\t1\t1\t見本 一年\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎\n2\t2\t1\t見本 四郎\n特別支援\t知的\t1\t見本 交流\n特別支援\t知的\t2\t見本 不参加\n特別支援\t情緒\t1\t見本 別学年\n特別支援\t情緒\t2\t見本 あとで';
+  const classes = () => page.evaluate(() => Object.fromEntries(data.classes.map(c => [c.name, c.students.map(s => noOf(s) + s.name + (s.off ? '×' : '')).join()])));
+  const tab = async k => { await page.click(`[data-tab=${k}]`); };
+  const read = async text => { await tab('roster'); await page.fill('#paste', text); await page.click('[data-act=pasteRead]'); };
+  const shot = name => page.screenshot({ path: path.join(tmp, name + '.png'), fullPage: true });
+  const pick = (table, name, label) => page.locator(`${table} tr`, { hasText: name }).locator('select').selectOption({ label });
+  const copied = async sel => { await page.click(sel); await page.waitForTimeout(100); return (await page.evaluate(() => navigator.clipboard.readText())).split('\r\n'); };
+  const text = () => page.textContent('#main');
+
+  // 名簿を読み込むときに選ぶ。選ばなければ取り込まない
+  await read(school); await page.selectOption('[data-act=impPick]', '2'); await page.waitForTimeout(50);
+  assert.strictEqual(await page.locator('#supportPick select').count(), 4);
+  await pick('#supportPick', '見本 交流', '1組 で交流'); await page.waitForTimeout(50);
+  await pick('#supportPick', '見本 不参加', '授業を受けていない(成績を付けない)'); await page.waitForTimeout(50);
+  assert((await text()).includes('学年が分からない2人(特別支援情緒)は取り込みません'));
+  await shot('import'); await page.click('[data-act=impRun]');
+  assert.deepStrictEqual(await classes(), { '1組': '1見本 一郎,2見本 二郎,交流1見本 交流', '2組': '1見本 四郎', '特別支援知的': '2見本 不参加×' });
+
+  // 得点。授業を受けていない生徒は、得点・要確認・人数・転記に出ない
+  await page.evaluate(() => {
+    data.settings.viewpoints.forEach((v, i) => data.items.push({ id: 'i' + i, name: '項目' + i, vp: v.id, max: 100, weight: 1, term: 1 }));
+    const pt = { '見本 一郎': 95, '見本 二郎': 60, '見本 交流': 30, '見本 四郎': 95 };
+    for (const s of allStudents(data)) if (pt[s.name]) for (const i of data.items) s.scores[i.id] = pt[s.name];
+    changed(); render();
+  });
+  await tab('scores'); assert.strictEqual(await page.locator('#grid tr[data-row]').count(), 4); assert(!(await text()).includes('見本 不参加'));
+  await tab('check'); await page.selectOption('[data-act=checkFilter]', '全員'); await page.waitForTimeout(50);
+  assert((await text()).includes('交流1 見本 交流') && !(await text()).includes('見本 不参加'));
+  await tab('result'); assert.strictEqual(await page.locator('#main section[data-class]').count(), 2);
+  assert(!(await text()).includes('見本 不参加'));
+
+  // 校務への貼り付け。位置を選ぶまで、ほかの生徒の行に混ざらない
+  await page.selectOption('#classSel', { label: '1組' });
+  let rows = await copied('[data-act=copyAll]'); assert.strictEqual(rows.length, 2);
+  const [ichi, ni] = rows, [guest] = await copied('[data-act=copyGuest]');
+  assert(ichi !== ni && guest !== ni && guest !== ichi);
+  await shot('transfer');
+  await page.selectOption('[data-act=guestAt]', { label: '1 見本 一郎 の次' }); await page.waitForTimeout(100);
+  assert.deepStrictEqual(await copied('[data-act=copyAll]'), [ichi, guest, ni]);
+  await page.selectOption('[data-act=guestAt]', 'last'); await page.waitForTimeout(100);
+  assert.deepStrictEqual(await copied('[data-act=copyAll]'), [ichi, ni, guest]);
+  let got = page.waitForEvent('download'); await page.click('[data-act=csv]');
+  const csv = path.join(tmp, 'a.csv'); await (await got).saveAs(csv);
+  assert(/見本 交流.*所属 特別支援知的/.test(fs.readFileSync(csv, 'utf8')) && /見本 不参加,*授業を受けていない/.test(fs.readFileSync(csv, 'utf8')));
+  await page.click('[data-act=resView][data-v=stats]');
+  assert.strictEqual(await page.evaluate(() => distribution(allStudents(data), data.items, data.settings, '1').n), 4);
+  for (const v of ['sheet', 'list']) await page.click(`[data-act=resView][data-v=${v}]`);
+
+  // あとから選び直しても、得点は消えない
+  await tab('roster'); await shot('roster');
+  await pick('#support', '見本 交流', '2組 で交流'); await page.waitForTimeout(100);
+  await pick('#support', '見本 不参加', '1組 で交流'); await page.waitForTimeout(100);
+  assert.deepStrictEqual(await classes(), { '1組': '1見本 一郎,2見本 二郎,交流2見本 不参加', '2組': '1見本 四郎,交流1見本 交流' });
+  await pick('#support', '見本 交流', '授業を受けていない(成績を付けない)'); await page.waitForTimeout(100);
+  await pick('#support', '見本 交流', '特別支援学級のまま'); await page.waitForTimeout(100);
+  assert.strictEqual((await classes())['特別支援知的'], '1見本 交流');
+  await pick('#support', '見本 交流', '2組 で交流'); await page.waitForTimeout(100);
+  const score = () => page.evaluate(() => allStudents(data).find(s => s.name === '見本 交流').scores.i0);
+  assert.strictEqual(await score(), 30);
+
+  // 名簿を入れ直しても、選んだ学級と得点は残る。新しい生徒だけ選ぶ
+  const before = await classes();
+  await read(school); assert.strictEqual(await page.locator('#supportPick select').count(), 2);
+  await page.click('[data-act=impRun]'); assert.deepStrictEqual(await classes(), before); assert.strictEqual(await score(), 30);
+  // 特別支援学級が入っていない名簿でも、交流の生徒は消えない
+  await read('学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎\n2\t2\t1\t見本 四郎'); assert.strictEqual(await page.locator('#impOk').count(), 0);
+  await page.click('[data-act=impRun]'); assert.deepStrictEqual(await classes(), before);
+  // 特別支援学級だけの名簿から足しても、交流学級の生徒は消えない
+  await read('学年\t組\t番号\t氏名\n特別支援\t情緒\t2\t見本 あとで'); await pick('#supportPick', '見本 あとで', '1組 で交流'); await page.waitForTimeout(50);
+  assert.strictEqual(await page.locator('#impOk').count(), 0); await page.click('[data-act=impRun]');
+  assert.strictEqual((await classes())['1組'], '1見本 一郎,2見本 二郎,交流2見本 不参加,交流2見本 あとで'); assert.strictEqual(await page.evaluate(() => allStudents(data).find(s => s.name === '見本 一郎').scores.i0), 95);
+
+  // 保存した名簿を空の状態に入れると、交流学級と「受けていない」が元どおりになる
+  await pick('#support', '見本 あとで', '授業を受けていない(成績を付けない)'); await page.waitForTimeout(100);
+  const saved = await classes();
+  got = page.waitForEvent('download'); await page.click('[data-act=rosterSave]'); const meibo = path.join(tmp, 'm.csv'); await (await got).saveAs(meibo);
+  await page.reload(); assert.deepStrictEqual(await classes(), saved);
+  await tab('data'); await page.click('[data-act=wipe]'); await tab('roster');
+  await page.setInputFiles('#rosterFile', meibo); await page.waitForTimeout(300); await page.click('[data-act=impRun]');
+  assert.deepStrictEqual(await classes(), saved);
+  assert.deepStrictEqual(errors, []);
+  console.log('交流学級のテスト OK 写真:', tmp);
+  await browser.close();
+})().catch(e => { console.error(e); process.exit(1); });
