@@ -1,7 +1,9 @@
 const fs = require('fs'), path = require('path');
 const read = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
-const out = read('template.html')
+const build = () => read('template.html')
   .replace('//@@CORE', () => read('core.js'))
   .replace('//@@XLSX', () => read('xlsx.js'))
+  .replace('//@@STORE', () => read('store.js'))
   .replace('//@@UI', () => read('ui.js'));
-fs.writeFileSync(path.join(__dirname, '..', 'index.html'), out);
+if (require.main === module) fs.writeFileSync(path.join(__dirname, '..', 'index.html'), build());
+module.exports = build;

@@ -1,11 +1,10 @@
-const STORE = 'seiseki-trial-v1';
 const $ = s => document.querySelector(s);
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let seq = 0;
 const uid = p => p + Date.now().toString(36) + (seq++).toString(36);
-const TABS = [['settings', '1 設定'], ['roster', '2 名簿'], ['scores', '3 得点'], ['check', '4 要確認'], ['result', '5 結果・書き出し']];
+const TABS = [['settings', '1 設定'], ['roster', '2 名簿'], ['scores', '3 得点'], ['check', '4 要確認'], ['result', '5 結果・書き出し'], ['data', 'データと控え']];
 
-function emptyData() { return { app: 'seiseki', version: 1, subject: '', settings: defaultSettings(), items: [], classes: [], isSample: false }; }
+function emptyData() { return { app: 'seiseki', version: 1, id: uid('d'), year: schoolYear(new Date()), grade: '', subject: '', settings: defaultSettings(), items: [], classes: [], isSample: false }; }
 function newStudent(no, name) { return { id: uid('s'), no, name, sid: '', skip: false, moved: false, flag: false, memo: '', scores: {}, periods: {} }; }
 
 /* 読み込むデータは形を確かめ、足りない所を初期値で埋める */
@@ -43,6 +42,10 @@ function normalize(raw) {
   s.low = num(s.low) ?? 50;
   d.settings = s;
   d.subject = String(raw.subject || '');
+  /* ver 0.8 までのデータには年度と学年がない。空欄のままにして、先生に入れてもらう */
+  d.id = okId(raw.id) ? raw.id : '';
+  d.year = /^\d{4}$/.test(raw.year) ? String(raw.year) : '';
+  d.grade = GRADE_NAMES.includes(raw.grade) ? raw.grade : '';
   d.isSample = !!raw.isSample;
   d.items = raw.items.filter(i => okId(i.id)).map(i => ({ id: i.id, name: String(i.name), vp: String(i.vp), max: Number(i.max) || 0, weight: Number(i.weight) || 0, term: [1, 2, 3].includes(i.term) ? i.term : 1 }));
   d.classes = raw.classes.filter(c => okId(c.id)).map(c => ({ id: c.id, name: String(c.name), students: (c.students || []).filter(x => okId(x.id)).map(x => {
@@ -62,7 +65,6 @@ let classId = null;
 let unsaved = false;
 let importState = null;
 let period = '1';
-let fileHandle = null;
 let fileName = '';
 let pasteLog = null;
 let checkFilter = '';
@@ -97,12 +99,166 @@ function toast(msg) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { t.style.display = 'none'; }, 5000);
 }
-function autosave() {
-  try { localStorage.setItem(STORE, JSON.stringify({ data, unsaved, classId, period, fileName })); storageBroken = false; }
-  catch (e) { storageBroken = true; }
+/* ---------- 控え ---------- */
+const AUTO_SNAP_MS = 10 * 60 * 1000;
+const tabId = uid('t') + Math.random().toString(36).slice(2);
+const handles = new Map(); /* データごとの、上書き保存する先 */
+const twins = new Set(); /* 同じデータを開いている、ほかのタブ */
+let kept = false; /* 今のデータがブラウザの控えに入っているか */
+let stamp = ''; /* このタブが最後に読み書きした控えの印 */
+let lastSnapAt = 0;
+let loads = 0;
+let undo = null;
+
+const today = () => new Date().toLocaleDateString('sv');
+const allStudents = d => d.classes.flatMap(c => c.students);
+const metaOf = d => ({ at: Date.now(), title: titleParts(d).join(' '), n: allStudents(d).length, m: allStudents(d).reduce((a, s) => a + Object.keys(s.scores).length, 0) });
+
+function writeBook() {
+  const next = uid('w') + tabId;
+  try {
+    kept = true;
+    putEntry(BOOK + data.id, { ...metaOf(data), stamp: next, unsaved, classId, period, fileName, sample: data.isSample }, JSON.stringify(data));
+    stamp = next; storageBroken = false;
+    localStorage.setItem(LAST, data.id); sessionStorage.setItem(LAST, data.id);
+  } catch (e) { storageBroken = true; }
   showSaveState();
 }
-function changed() { unsaved = true; autosave(); }
+/* ほかのタブが先に書いていたら、その控えを返す */
+function newerEntry() {
+  const cur = kept ? readEntry(BOOK + data.id) : null;
+  return cur && cur.meta.stamp !== stamp ? cur : null;
+}
+function autosave() {
+  if (!kept) return showSaveState();
+  const other = newerEntry();
+  if (other) loadEntry(other, true); else writeBook();
+}
+function changed() {
+  undo = null; showNotice();
+  const other = newerEntry();
+  if (other) {
+    addSnap(data.id, { ...metaOf(data), label: '別のタブと重なった変更' }, JSON.stringify(data));
+    loadEntry(other, true);
+    toast('別のタブで先に変更されていたので、その内容を読み込みました。今の変更は「データと控え」に残しました。');
+    setTimeout(render, 0);
+    return;
+  }
+  const cur = kept ? readEntry(BOOK + data.id) : null;
+  if (cur && Date.now() - lastSnapAt >= AUTO_SNAP_MS) {
+    const { at, title, n, m } = cur.meta;
+    addSnap(data.id, { at, title, n, m, auto: true, label: '自動' }, cur.json);
+    lastSnapAt = Date.now();
+  }
+  unsaved = true; writeBook();
+}
+
+/* 大きな操作の前の状態を控えに残し、直後に「元に戻す」を出す */
+function guard(label, run, showUndo = true) {
+  const id = data.id, before = JSON.stringify(data), n = loads, meta = metaOf(data), file = fileName, handle = handles.get(id);
+  const result = run();
+  if (loads !== n || JSON.stringify(data) === before) return result;
+  keepBefore(id, label, meta, before, showUndo ? () => restore(before, file, handle) : null);
+  return result;
+}
+function keepBefore(id, label, meta, json, run) {
+  addSnap(id, { ...meta, label: `${label}の前` }, json);
+  lastSnapAt = Date.now();
+  undo = run && { msg: `${label}をしました。`, run };
+  showNotice();
+}
+function restore(json, file = fileName, handle = handles.get(data.id)) {
+  const next = normalize(JSON.parse(json));
+  guard('前の状態に戻す操作', () => {
+    next.id = data.id; data = next;
+    fileName = file; if (handle) handles.set(data.id, handle); else handles.delete(data.id);
+    editId = null; importState = null; pasteLog = null;
+    changed();
+  });
+}
+
+/* 控えから読み込む。sync は、ほかのタブの変更に合わせるとき(見ている所は変えない) */
+function loadEntry(entry, sync) {
+  const id = entry.key.slice(BOOK.length), next = normalize(JSON.parse(entry.json));
+  next.id = id; data = next; stamp = entry.meta.stamp; kept = true; loads++;
+  unsaved = !!entry.meta.unsaved; fileName = String(entry.meta.fileName || '');
+  pasteLog = null; undo = null;
+  if (sync) return;
+  classId = entry.meta.classId; period = String(entry.meta.period || '1');
+  lastSnapAt = 0; importState = null; editId = null; storageBroken = false;
+  try { localStorage.setItem(LAST, id); sessionStorage.setItem(LAST, id); } catch (e) { /* 控えが使えない環境 */ }
+  greet();
+}
+function openBook(id) {
+  const entry = id && readEntry(BOOK + id);
+  if (!entry) return false;
+  try { loadEntry(entry); return true; }
+  catch (e) { toast('この控えは読めませんでした。保存したファイルを開いてください。'); return false; }
+}
+/* 別のデータに移る。今のデータは控えに残っている */
+function startData(next, keep) {
+  data = next; classId = null; period = '1'; fileName = ''; unsaved = keep; kept = false; stamp = ''; lastSnapAt = 0; loads++;
+  pasteLog = null; undo = null; importState = null; editId = null;
+  if (keep) writeBook();
+  greet();
+}
+/* 読み込んだ内容を、同じデータがあればそこへ、なければ新しいデータとして入れる。やめたら false */
+function adopt(next, name, handle, saved, label) {
+  const books = [], here = { id: data.id, d: data };
+  for (const b of listBooks()) { if (b.id !== data.id) try { books.push({ id: b.id, d: { ...normalize(JSON.parse(b.json)), id: b.id } }); } catch (e) { /* 読めない控え */ } }
+  const list = [...(kept ? [here] : []), ...books].filter(b => sameData(b.d, next));
+  const hit = list.find(b => b.id === next.id) || list[0];
+  if (!hit) {
+    if (!next.id || [data.id, ...books.map(b => b.id)].includes(next.id)) next.id = uid('d');
+    startData(next, true);
+  } else {
+    const entry = hit.id === data.id ? null : readEntry(BOOK + hit.id);
+    const dirty = entry ? entry.meta.unsaved : unsaved;
+    next.id = hit.id;
+    const same = JSON.stringify(next) === JSON.stringify(hit.d);
+    if (saved && dirty && !same && !confirm('このデータには、ファイルに保存していない変更があります。ファイルの内容に置きかえますか?(今の内容は控えに残ります)')) return false;
+    if (entry && !openBook(hit.id)) return false;
+    if (!same) guard(label, () => { data = next; classId = null; period = '1'; pasteLog = null; importState = null; editId = null; changed(); });
+  }
+  fileName = name; if (handle) handles.set(data.id, handle); else handles.delete(data.id);
+  unsaved = !saved; autosave();
+  return true;
+}
+
+/* ---------- ほかのタブとのやり取り ---------- */
+function call(type) {
+  try { localStorage.setItem(CALL, JSON.stringify({ type, from: tabId, book: data.id, t: uid('') })); localStorage.removeItem(CALL); } catch (e) { /* 控えが使えない環境 */ }
+}
+function greet() { twins.clear(); call('hello'); }
+function syncFromStore() {
+  const other = newerEntry();
+  if (!other) return;
+  if (other.json === JSON.stringify(data)) {
+    stamp = other.meta.stamp; unsaved = !!other.meta.unsaved; fileName = String(other.meta.fileName || ''); showSaveState();
+  } else { loadEntry(other, true); render(); }
+}
+window.addEventListener('storage', e => {
+  if (e.key === CALL) {
+    if (!e.newValue) return;
+    const m = JSON.parse(e.newValue);
+    const had = twins.size;
+    if (m.type === 'bye' || m.book !== data.id) twins.delete(m.from); else twins.add(m.from);
+    if (m.type === 'hello' && m.book === data.id) call('here');
+    if (had !== twins.size) showNotice();
+  } else if (kept && e.key === BOOK + data.id && e.newValue === null) {
+    startData(emptyData(), false); tab = 'roster'; render();
+    toast('このデータは、別のタブで消されました。');
+  } else if (e.key === BOOK + data.id) syncFromStore();
+  else if (tab === 'data' && e.key && (e.key.startsWith(BOOK) || e.key.startsWith(SNAP))) render();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncFromStore(); greet(); showNotice(); } });
+window.addEventListener('pagehide', () => call('bye'));
+
+function showNotice() {
+  $('#notice').innerHTML = (undo ? `<div class="alert">${esc(undo.msg)} <button data-act="undo">元に戻す</button> <button data-act="undoClose">閉じる</button></div>` : '') +
+    (twins.size ? '<div class="alert bad">同じデータを、別のタブでも開いています。変更は両方のタブに反映されますが、取り違えを防ぐため、片方を閉じてください。</div>' : '');
+}
+
 function showSaveState() {
   $('#btnSave').className = unsaved || storageBroken ? 'primary' : '';
   $('#saveState').textContent = storageBroken ? '⚠ このブラウザに自動保存できません。こまめにファイルへ保存してください'
@@ -119,13 +275,17 @@ function render() {
   if (!periodList(data.settings).some(p => p.key === period) || (data.settings.terms === 2 && period === '3')) period = '1';
   $('#periodSel').innerHTML = periodList(data.settings).map(p => `<option value="${p.key}"${p.key === period ? ' selected' : ''}>${p.label}</option>`).join('');
   $('#subject').value = data.subject;
+  $('#year').value = data.year;
+  $('#grade').innerHTML = ['', ...GRADE_NAMES].map(g => `<option value="${g}"${g === data.grade ? ' selected' : ''}>${g || '—'}</option>`).join('');
+  document.title = [titleParts(data).join(' '), '成績処理(試作版)'].filter(Boolean).join(' - ');
+  showNotice();
   const whole = data.classes.length > 1 ? `<option value="all"${isAll() ? ' selected' : ''}>学年全体</option>` : '';
   $('#classSel').innerHTML = data.classes.length ? whole + data.classes.map(x => `<option value="${x.id}"${x.id === classId ? ' selected' : ''}>${esc(x.name)}</option>`).join('') : '<option>(名簿なし)</option>';
   showTabs();
-  const sample = data.isSample ? '<div class="alert">表示しているのは架空の見本データです。実際の名簿を入れる前に、「2 名簿」の下にある「すべて消して最初から」を押してください。</div>' : '';
+  const sample = data.isSample ? '<div class="alert">表示しているのは架空の見本データです。「2 名簿」で実際の名簿を読み込むと、見本は消えて入れかわります。</div>' : '';
   const scroll = [...document.querySelectorAll('.scroll')].map(e => [e.scrollLeft, e.scrollTop]);
   const guide = tab === 'roster' && (!data.classes.length || data.isSample) ? `<section><h2>はじめての手順</h2><ol><li>「1 設定」で観点と基準を学校に合わせる</li><li>「2 名簿」で名簿を読み込み、「3 得点」で項目と点を入れる</li><li>「4 要確認」を片づけて、「5 結果・書き出し」で校務に貼る</li></ol></section>` : '';
-  $('#main').innerHTML = sample + guide + ({ settings: viewSettings, roster: viewRoster, scores: viewScores, check: viewCheck, result: viewResult })[tab]();
+  $('#main').innerHTML = sample + guide + ({ settings: viewSettings, roster: viewRoster, scores: viewScores, check: viewCheck, result: viewResult, data: viewData })[tab]();
   document.querySelectorAll('.scroll').forEach((e, i) => { if (scroll[i]) [e.scrollLeft, e.scrollTop] = scroll[i]; });
   showSaveState();
 }
@@ -241,7 +401,7 @@ function viewRoster() {
  ${importState.klass < 0 ? `<label>クラス名 <input data-act="impClassName" value="${esc(importState.className)}" size="8"></label>` : ''}</p>
 <div class="scroll" style="max-height:200px"><table>${rows.slice(Math.max(0, importState.headerRow), Math.max(0, importState.headerRow) + 6).map(r => `<tr>${[...Array(width).keys()].map(i => `<td>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('')}</table></div>
 <ul>${plan.map(p => `<li>${esc(p.name)}: ${p.list.length}人${p.target ? `(引き継ぎ ${p.kept}人、追加 ${p.list.length - p.kept}人)` : '(新しいクラス)'}${p.dup.length ? ` <span class="tag">番号の重複: ${esc(p.dup.join(', '))}</span>` : ''}${p.dupSid.length ? ` <span class="tag">学籍番号の重複: ${esc(p.dupSid.join(', '))}</span>` : ''}</li>`).join('')}</ul>
-${plan.some(p => p.removed.length) ? `<div class="alert bad">次の生徒は新しい名簿にないため、得点と設定ごと消えます: ${plan.flatMap(p => p.removed.map(s => esc(p.name + ' ' + s.no + ' ' + s.name))).join('、')}<br><label><input type="checkbox" id="impOk"> 消えてよい</label></div>` : ''}
+${wrongGrade()}${plan.some(p => p.removed.length) ? `<div class="alert bad">次の生徒は新しい名簿にないため、得点と設定ごと消えます: ${plan.flatMap(p => p.removed.map(s => esc(p.name + ' ' + s.no + ' ' + s.name))).join('、')}<br><label><input type="checkbox" id="impOk"> 消えてよい</label></div>` : ''}
 <p><button class="primary" data-act="impRun">この内容で取り込む</button> <button data-act="impCancel">やめる</button></p>`;
   }
   const students = viewStudents();
@@ -262,10 +422,22 @@ ${students.map(row).join('')}
 <p><input type="file" id="rosterFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm"> <button data-act="template">名簿のひな形(Excel)をダウンロード</button></p>
 <textarea id="paste" placeholder="番号&#9;氏名&#10;1&#9;見本 一郎"></textarea>
 <p><button class="primary" data-act="pasteRead">貼り付けた内容を読む</button> <button data-act="sample">架空の見本データで試す</button></p>
-${preview}</section>${table}
-<section><h2>データの整理</h2>
-<p><button data-act="newYear">新しい年度用のデータを作る(設定と名簿だけ残す)</button> <button class="danger" data-act="wipe">すべて消して最初から</button></p>
-<p class="note">名簿、得点、設定は、このブラウザに自動保存され、次に開くと続きから使えます。ブラウザの履歴やデータを消すと自動保存も消えるので、区切りごとに「ファイルに保存」も使ってください。別のPCでは、そのファイルを「ファイルを開く」で読み込みます。共用のPCでは、ファイルに保存してから「すべて消して最初から」を押してください。</p></section>`;
+${preview}</section>${table}`;
+}
+/* 名簿の学年が1つに決まるときだけ返す('2年' など) */
+function importGrade() {
+  const st = importState, seen = new Set();
+  for (const r of st.rows.slice(st.headerRow + 1)) {
+    const { g } = splitClass(st.grade >= 0 ? r[st.grade] : '', st.klass >= 0 ? r[st.klass] : '');
+    if (/^\d+$/.test(g)) seen.add(`${Number(g)}年`);
+  }
+  if (!seen.size && st.gradeInput) seen.add(`${st.gradeInput}年`);
+  const [only] = seen;
+  return seen.size === 1 && GRADE_NAMES.includes(only) ? only : '';
+}
+function wrongGrade() {
+  const g = importGrade();
+  return g && data.grade && !data.isSample && g !== data.grade ? `<div class="alert bad">この名簿は${g}ですが、今開いているのは${data.grade}のデータです。別の学年を入れるときは、「データと控え」で新しいデータを作ってから読み込んでください。</div>` : '';
 }
 const movedChip = s => `<label class="chip"><input type="checkbox" data-act="flagSel" data-key="moved" data-id="${s.id}"${s.moved ? ' checked' : ''}>転出</label>`;
 const settingSelects = s => [['hold', '保留'], ['skip', '飛ばす'], ['flag', '気になる']].map(([key, label]) => `<label class="chip"><input type="checkbox" data-act="flagSel" data-key="${key}" data-id="${s.id}"${(key === 'hold' ? stateOf(s).hold : s[key]) ? ' checked' : ''}>${label}</label>`).join('');
@@ -285,7 +457,7 @@ function guessColumns(st) {
 function startImport(text) { startRows(parseTable(text)); }
 function startRows(rows) {
   if (!rows.length) return toast('読み取れる行がありません。');
-  importState = { rows, headerRow: findHeaderRow(rows), className: cls() && !data.isSample ? cls().name : '1組' };
+  importState = { rows, headerRow: findHeaderRow(rows), className: cls() && !data.isSample ? cls().name : '1組', gradeInput: data.isSample ? '' : (data.grade.match(/^\d/) || [''])[0] };
   guessColumns(importState);
   render();
 }
@@ -345,7 +517,8 @@ function runImport() {
   const plan = importPlan();
   if (!plan.length) return toast('氏名が入っている行がありません。列の選び方を確かめてください。');
   if (plan.some(p => p.removed.length) && !($('#impOk') || {}).checked) return toast('消える生徒がいます。「消えてよい」にチェックを入れるか、名簿を確かめてください。');
-  if (data.isSample) { data.classes = []; data.items = []; data.subject = ''; data.isSample = false; }
+  if (data.isSample) { data.classes = []; data.items = []; data.subject = ''; data.grade = ''; data.isSample = false; }
+  if (!data.grade) data.grade = importGrade();
   for (const p of plan) {
     let c = p.target;
     if (!c) { c = { id: uid('c'), name: p.name, students: [] }; data.classes.push(c); }
@@ -425,7 +598,7 @@ function gradeCells(st) {
   return data.settings.viewpoints.map(v => {
     const x = r.vp[v.id];
     const tip = x.stats.rate === null ? '得点なし' : `${x.stats.got}/${x.stats.full}点`;
-    const sub = [x.stats.rate === null ? '' : `${x.stats.rate.toFixed(1)}%`, x.stats.missing && !stateOf(st).hold ? '<span class="tag">未入力</span>' : ''].filter(Boolean).join(' ');
+    const sub = [x.stats.rate === null ? '' : `${rateText(x.stats.rate)}%`, x.stats.missing && !stateOf(st).hold ? '<span class="tag">未入力</span>' : ''].filter(Boolean).join(' ');
     return `<td class="g calc ${gradeClass(x.grade)}" title="${tip}">${x.grade || '—'}${x.override ? '*' : ''}<div class="rate">${sub}</div></td>`;
   }).join('') + `<td class="g calc ${r.hyotei ? '' : 'gN'}">${r.hyotei || '—'}${r.hyoteiOverride ? '*' : ''}</td>`;
 }
@@ -461,30 +634,34 @@ function refreshRow(st) {
 function gradeSelects(st, r) {
   const g = GRADES[data.settings.scale];
   const sel = (key, list, value, auto) => `<select data-act="override" data-id="${st.id}" data-key="${key}"><option value="">${auto ? '自動: ' + auto : '(空欄)'}</option>${list.map(x => `<option value="${x}"${value === x ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
+  const refs = refTerms().map(t => evaluatePeriod(st, data.items, data.settings, String(t)));
   return data.settings.viewpoints.map(v => {
     const x = r.vp[v.id];
-    const info = x.stats.rate === null ? '得点なし' : `${x.stats.rate.toFixed(1)}%`;
-    return `<td>${sel(v.id, g, x.override, x.auto)}<br><span class="note">${info}・${x.stats.total}項目中${x.stats.count}</span></td>`;
-  }).join('') + `<td>${sel('h', [5, 4, 3, 2, 1], r.hyoteiOverride, r.hyoteiAuto)}</td>`;
+    const byTerm = refs.length ? `<br><span class="note" title="${refTerms().map(t => periodLabel(String(t))).join('・')}の評価">学期 ${refs.map(p => p.vp[v.id].grade || '—').join('・')}</span>` : '';
+    const info = x.stats.rate === null ? '得点なし' : `${rateText(x.stats.rate)}%`;
+    return `<td>${sel(v.id, g, x.override, x.auto)}<br><span class="note">${info}・${x.stats.total}項目中${x.stats.count}</span>${byTerm}</td>`;
+  }).join('') + refs.map(p => `<td class="ref">${p.hyotei || '—'}</td>`).join('') + `<td>${sel('h', [5, 4, 3, 2, 1], r.hyoteiOverride, r.hyoteiAuto)}</td>`;
 }
 function checkList() {
   return viewStudents().map(st => ({ st, r: ev(st) })).filter(x => needsCheck(x.st, stateOf(x.st), x.r));
 }
+const EVERYONE = '全員';
 const isChecked = x => stateOf(x.st).checked === signature(x.st, stateOf(x.st), x.r);
 function viewCheck() {
   if (!data.classes.length) return '<section>先に「2 名簿」で名簿を読み込んでください。</section>';
   const whole = checkList().map(x => ({ ...x, reasons: reasonsOf(x.st, stateOf(x.st), x.r) }));
   whole.sort((a, b) => REASONS.indexOf(a.reasons[0]) - REASONS.indexOf(b.reasons[0]));
   const left = whole.filter(x => !isChecked(x)).length;
-  if (checkFilter && !whole.some(x => x.reasons.includes(checkFilter))) checkFilter = '';
-  const list = checkFilter ? whole.filter(x => x.reasons.includes(checkFilter)) : whole;
-  const filter = `<p><label>理由で絞り込む <select data-act="checkFilter"><option value="">すべて(${whole.length}人)</option>${REASONS.filter(n => whole.some(x => x.reasons.includes(n))).map(n => `<option value="${n}"${n === checkFilter ? ' selected' : ''}>${n}(${whole.filter(x => x.reasons.includes(n)).length}人)</option>`).join('')}</select></label></p>`;
+  if (checkFilter && checkFilter !== EVERYONE && !whole.some(x => x.reasons.includes(checkFilter))) checkFilter = '';
+  const everyone = viewStudents().filter(st => !st.moved);
+  const list = checkFilter === EVERYONE ? everyone.map(st => whole.find(x => x.st === st) || { st, r: ev(st), reasons: [], plain: true }) : checkFilter ? whole.filter(x => x.reasons.includes(checkFilter)) : whole;
+  const filter = `<p><label>表示する生徒 <select data-act="checkFilter"><option value="">要確認の生徒(${whole.length}人)</option><option value="${EVERYONE}"${checkFilter === EVERYONE ? ' selected' : ''}>全員(${everyone.length}人)</option>${REASONS.filter(n => whole.some(x => x.reasons.includes(n))).map(n => `<option value="${n}"${n === checkFilter ? ' selected' : ''}>${n}(${whole.filter(x => x.reasons.includes(n)).length}人)</option>`).join('')}</select></label></p>`;
   return `<section><h2>${esc(viewName())} の要確認・${periodLabel(period)}(${whole.length}人、未確認 ${left}人)</h2>${partialNote()}${missingSetup()}
-<p class="note">保留、飛ばす、気になる、自動の印が付いた生徒が並びます。評価を選ぶと手で直せます。内容が変わると「確認済み」は外れます。保留や材料不足の生徒が先に並びます。</p>${HOWTO}${filter}
-${list.length ? `<div class="scroll"><table><tr><th>確認済み</th>${classHead()}<th>番号 氏名</th><th>扱い / 理由</th><th>メモ / 直した理由</th>${data.settings.viewpoints.map(v => `<th>${esc(v.name)}</th>`).join('')}<th>評定</th></tr>
-${list.map(x => `<tr><td style="text-align:center"><input type="checkbox" data-act="checked" data-id="${x.st.id}"${isChecked(x) ? ' checked' : ''}></td>${classCell(x.st)}<td>${esc(x.st.no)} ${esc(x.st.name)}</td>
+<p class="note">保留、飛ばす、気になる、自動の印が付いた生徒が並びます。評価を選ぶと手で直せます。内容が変わると「確認済み」は外れます。保留や材料不足の生徒が先に並びます。</p>${refTerms().length ? `<p class="info">${periodLabel(period)}の評定は、「参考」の列の各学期の評定を見ながら選べます。要確認でない生徒も直すときは、「表示する生徒」を「全員」にしてください。${unusedTerms()}</p>` : ''}${HOWTO}${filter}
+${list.length ? `<div class="scroll"><table><tr><th>確認済み</th>${classHead()}<th>番号 氏名</th><th>扱い / 理由</th><th>メモ / 直した理由</th>${data.settings.viewpoints.map(v => `<th class="vp">${esc(v.name)}</th>`).join('')}${refTerms().map(t => `<th class="ref">参考<br>${periodLabel(String(t))}<br>評定</th>`).join('')}<th>${refTerms().length ? periodLabel(period) + '<br>' : ''}評定</th></tr>
+${list.map(x => `<tr><td style="text-align:center">${x.plain ? '' : `<input type="checkbox" data-act="checked" data-id="${x.st.id}"${isChecked(x) ? ' checked' : ''}>`}</td>${classCell(x.st)}<td>${esc(x.st.no)} ${esc(x.st.name)}</td>
 <td class="why">${settingSelects(x.st)}<br>${x.reasons.filter(m => !['保留', '飛ばす', '気になる'].includes(m)).map(m => `<span class="tag">${m}</span>`).join(' ')}</td>
-<td class="memo"><input data-act="memo" data-id="${x.st.id}" value="${esc(x.st.memo)}" placeholder="メモ"> <input data-act="reason" data-id="${x.st.id}" value="${esc(stateOf(x.st).reason)}" placeholder="直した理由"></td>${gradeSelects(x.st, x.r)}</tr>`).join('')}
+<td class="memo"><input data-act="memo" data-id="${x.st.id}" value="${esc(x.st.memo)}" placeholder="メモ">${refTerms().length ? '<br>' : ' '}<input data-act="reason" data-id="${x.st.id}" value="${esc(stateOf(x.st).reason)}" placeholder="直した理由"></td>${gradeSelects(x.st, x.r)}</tr>`).join('')}
 </table></div>` : '<p>確認が必要な生徒はいません。</p>'}</section>`;
 }
 
@@ -511,7 +688,12 @@ ${viewClasses().map(transferSection).join('')}
 <p><label><input type="checkbox" data-act="csvNotes"${csvNotes ? ' checked' : ''}> 生徒ごとの設定とメモの列も入れる</label></p>
 <p><button data-act="csv">${periodLabel(period)}の CSV(全クラス)を保存</button> <button data-act="csvAll">全期間の評定一覧 CSV を保存</button> <span class="note">Excel でそのまま開けます。飛ばす生徒も含みます。</span></p></section>`;
 }
-const refTerms = () => (/^\d$/.test(period) ? [] : periodTerms(data.settings, period));
+/* 学年と調査書で参考に並べる学期。計算に使わない学期も見せる */
+const refTerms = () => (/^\d$/.test(period) ? [] : periodTerms(data.settings, 'year'));
+function unusedTerms() {
+  const used = periodTerms(data.settings, period), rest = refTerms().filter(t => !used.includes(t));
+  return rest.length && used.length ? `${rest.map(t => periodLabel(String(t))).join('・')}は、${periodLabel(period)}の自動の計算には入っていません。` : '';
+}
 function periodNote() {
   if (/^\d$/.test(period)) return '';
   const names = periodTerms(data.settings, period).map(t => periodLabel(String(t))).join('・');
@@ -560,7 +742,7 @@ function buildCsv(withNotes) {
     if (r.hyoteiOverride) fixed.push(`評定: ${r.hyoteiAuto || '空欄'}→${r.hyoteiOverride}`);
     const state = stateOf(st);
     const row = [periodLabel(period), c.name, st.sid, st.no, st.name,
-      ...s.viewpoints.map(v => (r.vp[v.id].stats.rate === null ? '' : r.vp[v.id].stats.rate.toFixed(1))),
+      ...s.viewpoints.map(v => (r.vp[v.id].stats.rate === null ? '' : rateText(r.vp[v.id].stats.rate))),
       ...s.viewpoints.map(v => r.vp[v.id].grade || ''), r.hyotei || '', fixed.join(' / '), fixed.length || state.hold ? state.reason : ''];
     if (withNotes) row.push(state.hold ? '保留' : '自動', isOut(st) ? '飛ばす' : 'する', st.flag ? 'あり' : '', st.memo);
     if (st.moved) row.fill('', 5, 5 + s.viewpoints.length * 2 + 3);
@@ -595,10 +777,40 @@ async function copyText(text, rows) {
   toast(ok ? `${rows}行をコピーしました。` : 'コピーできませんでした。');
 }
 
+/* ---------- データと控え ---------- */
+const GUARDED = { impRun: '名簿の取り込み', stDel: '生徒の削除', classDel: 'クラスの削除', itemDel: '評価項目の削除', vpDel: '観点の削除', exRange: 'まとめて「免」にする操作', resetPoints: '基準点を自動に戻す操作' };
+const timeText = at => new Date(at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+/* 消した内容はこのタブの中だけに持つ。共用のPCで、閉じたあとに残さないため */
+function eraseKeys(keys, msg, current) {
+  const id = data.id, json = JSON.stringify(data), out = takeOut(keys);
+  if (current) { startData(emptyData(), false); tab = 'roster'; }
+  undo = { msg: `${msg}このタブを閉じるか、次の変更をすると、戻せなくなります。`, run: () => {
+    try { for (const [k, v] of out) localStorage.setItem(k, v); } catch (e) { storageBroken = true; }
+    if (current && !openBook(id)) startData(Object.assign(normalize(JSON.parse(json)), { id }), true);
+    toast('元に戻しました。');
+  } };
+}
+function viewData() {
+  const books = listBooks(), snaps = kept ? snapKeys(data.id).map(readEntry).filter(Boolean) : [];
+  const count = m => `<td class="num">${m.n}人</td><td class="num">${m.m}個</td>`;
+  return `<section><h2>年度・学年ごとのデータ</h2>
+<p class="note">1つのデータに、1つの年度・学年・教科の全クラスが入ります。年度・学年・教科は画面のいちばん上で直せます。「開く」で切り替えても、今のデータはこの一覧に残ります。</p>
+${books.length ? `<div class="scroll"><table><tr><th>データ</th><th>生徒</th><th>得点</th><th>最後の変更</th><th>ファイル</th><th></th></tr>
+${books.map(b => `<tr${b.id === data.id ? ' class="now"' : ''}><td><b>${esc(b.meta.title || '名前なし')}</b>${b.meta.sample ? ' <span class="tag">見本</span>' : ''}</td>${count(b.meta)}<td>${timeText(b.meta.at)}</td><td>${b.meta.unsaved ? '未保存の変更あり' : b.meta.fileName ? '保存済み' : '—'}</td><td class="acts">${b.id === data.id ? '開いています' : `<button data-act="bookOpen" data-id="${esc(b.id)}">開く</button>`} <button class="danger" data-act="bookDel" data-id="${esc(b.id)}">消す</button></td></tr>`).join('')}</table></div>` : '<p>まだデータがありません。</p>'}
+<p><button data-act="bookNew">別の学年・教科のデータを作る(設定だけ写す)</button> <button data-act="newYear"${data.classes.length ? '' : ' disabled'}>新しい年度のデータを作る(設定と名簿だけ写す)</button></p></section>
+<section><h2>前の状態に戻す(${esc(titleParts(data).join(' ') || '今のデータ')})</h2>
+<p class="note">変更している間は約10分ごとに、大きな操作では直前に、控えが自動で残ります。残るのは新しい20回分と、それより前は1日1回分(10日分)までです。容量が足りないときは、古い控えから消えます。戻したあとでも、戻す前の状態にまた戻せます。</p>
+${snaps.length ? `<div class="scroll" style="max-height:50vh"><table><tr><th>日時</th><th>控えの内容</th><th>生徒</th><th>得点</th><th></th></tr>
+${snaps.map(s => `<tr><td>${timeText(s.meta.at)}</td><td>${esc(s.meta.label)}</td>${count(s.meta)}<td><button data-act="snapOpen" data-key="${esc(s.key)}">この状態に戻す</button></td></tr>`).join('')}</table></div>` : '<p>まだ控えがありません。</p>'}</section>
+<section><h2>このブラウザから消す</h2>
+<p class="note">データと控えは、このブラウザに自動で残り、次に開くと続きから使えます。ブラウザの履歴やデータを消すと控えも消えるので、区切りごとに「ファイルに保存」も使ってください。別のPCでは、そのファイルを「ファイルを開く」で読み込みます。共用のPCでは、ファイルに保存してから下のボタンを押し、タブを閉じてください。</p>
+<p><button class="danger" data-act="wipe">すべて消して最初から</button></p></section>`;
+}
+
 /* ---------- 見本データ ---------- */
 function sampleData() {
   const d = emptyData();
-  d.isSample = true; d.subject = '数学';
+  d.isSample = true; d.grade = '2年'; d.subject = '数学';
   d.items = [['i1', '中間テスト 知識', 'v1', 50], ['i2', '期末テスト 知識', 'v1', 50], ['i3', '中間テスト 思考', 'v2', 50], ['i4', '期末テスト 思考', 'v2', 50], ['i5', 'ノート', 'v3', 20], ['i6', 'レポート', 'v3', 20]]
     .map(([id, name, vp, max]) => ({ id, name, vp, max, weight: 1 }));
   d.items.forEach(i => { i.term = 1; });
@@ -702,8 +914,10 @@ const clickActions = {
   impRun: () => runImport(),
   impCancel: () => { importState = null; },
   sample: () => {
-    if (data.classes.length && !confirm('今の内容を見本データに置きかえます。よろしいですか?(必要なら先にファイルに保存してください)')) return;
-    data = sampleData(); classId = null; period = '1'; forgetFile(); unsaved = false; autosave();
+    /* 実際のデータを開いているときは、別のデータとして見本を開く */
+    const next = sampleData(), old = data.isSample ? { id: data.id } : listBooks().find(b => b.meta.sample);
+    if (old) next.id = old.id;
+    startData(next, true); unsaved = false; writeBook();
   },
   stEdit: el => { editId = el.dataset.id; },
   stCancel: () => { editId = null; },
@@ -727,7 +941,7 @@ const clickActions = {
   },
   stDel: el => {
     const s = findStudent(el.dataset.id), c = classOf(s);
-    if (!confirm(`${c.name} ${s.no} ${s.name} を名簿から消しますか?得点と設定も消えて、戻せません。転出した生徒は「転出」を使うと残せます。`)) return false;
+    if (!confirm(`${c.name} ${s.no} ${s.name} を名簿から消しますか?得点と設定も消えます(直後の「元に戻す」か「データと控え」で戻せます)。転出した生徒は「転出」を使うと残せます。`)) return false;
     c.students = c.students.filter(x => x !== s); changed();
   },
   stAdd: () => {
@@ -738,28 +952,44 @@ const clickActions = {
     if (classId !== 'all') classId = c.id;
     changed(); toast(`${c.name} ${v.no} ${v.name} を足しました。`);
   },
-  rosterSave: () => download(`名簿_${new Date().toLocaleDateString('sv')}.csv`, buildRosterCsv(), 'text/csv'),
+  rosterSave: () => download(fileLabel('名簿', today()) + '.csv', buildRosterCsv(), 'text/csv'),
   template: () => download('名簿のひな形.xlsx', rosterTemplate(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
   classRename: () => {
     const name = prompt('クラス名', cls().name);
     if (name && name.trim()) { if (data.classes.some(c => c !== cls() && c.name === name.trim())) return toast('同じ名前のクラスがあります。'); cls().name = name.trim(); sortClasses(); changed(); }
   },
   classDel: () => {
-    if (!confirm(`「${cls().name}」の名簿と得点を削除しますか?`)) return;
+    if (!confirm(`「${cls().name}」の名簿と得点を削除しますか?(直後の「元に戻す」か「データと控え」で戻せます)`)) return;
     data.classes = data.classes.filter(c => c !== cls()); classId = null; changed();
   },
+  undo: () => { const u = undo; undo = null; u.run(); },
+  undoClose: () => { undo = null; },
+  bookOpen: el => { if (openBook(el.dataset.id)) toast(`「${titleParts(data).join(' ') || '名前なし'}」を開きました。`); },
+  bookNew: () => {
+    const d = emptyData();
+    if (!data.isSample) { d.settings = JSON.parse(JSON.stringify(data.settings)); d.settings.pointCuts = {}; d.year = data.year || d.year; d.subject = data.subject; }
+    startData(d, true); tab = 'roster';
+    toast('新しいデータを作りました。上の「学年」を選び、名簿を読み込んでください。');
+  },
   newYear: () => {
-    if (!confirm('得点、評価項目、直した評価、メモ、「保留」「気になる」を消します。「転出」の生徒は名簿から消えます。今の内容は先にファイルに保存しましたか?')) return;
-    data.items = []; data.settings.pointCuts = {};
-    for (const c of data.classes) c.students = c.students.filter(s => !s.moved).map(s => Object.assign(newStudent(s.no, s.name), { sid: s.sid, skip: s.skip }, s.home ? { home: s.home } : {}));
-    period = '1'; forgetFile(); changed();
-    toast('設定と名簿を残しました。別の名前でファイルに保存してください。');
+    if (!confirm('設定と名簿だけを写した、新しい年度のデータを作ります。「転出」の生徒は写しません。今のデータは「データと控え」の一覧に残ります。')) return;
+    const d = JSON.parse(JSON.stringify(data));
+    d.id = uid('d'); d.year = data.year ? String(Number(data.year) + 1) : schoolYear(new Date()); d.grade = ''; d.isSample = false;
+    d.items = []; d.settings.pointCuts = {};
+    for (const c of d.classes) c.students = c.students.filter(s => !s.moved).map(s => Object.assign(newStudent(s.no, s.name), { sid: s.sid, skip: s.skip }, s.home ? { home: s.home } : {}));
+    startData(d, true); tab = 'roster';
+    toast('新しい年度のデータを作りました。上の「年度」と「学年」を確かめてください。');
+  },
+  bookDel: el => {
+    const id = el.dataset.id, book = readEntry(BOOK + id);
+    if (!confirm(`「${(book && book.meta.title) || '名前なし'}」を、控えも含めてこのブラウザから消しますか?保存したファイルは残ります。`)) return;
+    eraseKeys([BOOK + id, ...snapKeys(id)], 'データを消しました。', id === data.id);
   },
   wipe: () => {
-    if (!confirm('このブラウザの控えを含めて、すべて消しますか?保存していない内容は戻せません。')) return;
-    try { localStorage.removeItem(STORE); } catch (e) { /* 控えが使えない環境 */ }
-    data = emptyData(); classId = null; period = '1'; forgetFile(); unsaved = false; importState = null;
+    if (!confirm('このブラウザにある、すべての年度・学年のデータと控えを消しますか?保存したファイルは残ります。')) return;
+    eraseKeys([...storeKeys(BOOK), ...storeKeys(SNAP), LAST, LEGACY], 'すべて消しました。', true);
   },
+  snapOpen: el => { const s = readEntry(el.dataset.key); if (s) restore(s.json); },
   itemAdd: () => { data.items.push({ id: uid('i'), name: `項目${data.items.length + 1}`, vp: data.settings.viewpoints[0] ? data.settings.viewpoints[0].id : '', max: 100, weight: 1, term: Number(period) || 1 }); changed(); },
   itemDel: el => {
     const it = itemById(el.dataset.id);
@@ -786,8 +1016,8 @@ const clickActions = {
   pasteClose: () => { pasteLog = null; },
   copyAll: el => { const list = data.classes.find(c => c.id === el.dataset.class).students.filter(s => !isOut(s)); copyText(tsv(list), list.length); },
   copyBlock: el => { const b = transferBlocks(data.classes.find(c => c.id === el.dataset.class).students)[el.dataset.i]; copyText(tsv(b.list), b.list.length); },
-  csv: () => download(`${data.subject || '成績'}_${periodLabel(period)}.csv`, buildCsv(csvNotes), 'text/csv'),
-  csvAll: () => download(`${data.subject || '成績'}_評定一覧.csv`, buildRatingsCsv(), 'text/csv')
+  csv: () => download(fileLabel(periodLabel(period)) + '.csv', buildCsv(csvNotes), 'text/csv'),
+  csvAll: () => download(fileLabel('評定一覧') + '.csv', buildRatingsCsv(), 'text/csv')
 };
 
 document.addEventListener('toggle', e => { if (e.target.id === 'items') itemsOpen = e.target.open; }, true);
@@ -797,7 +1027,8 @@ document.addEventListener('click', e => {
   if (t.dataset.tab) { tab = t.dataset.tab; render(); return; }
   const fn = clickActions[t.dataset.act];
   if (!fn) return;
-  if (fn(t) === false) return;
+  const label = GUARDED[t.dataset.act];
+  if ((label ? guard(label, () => fn(t)) : fn(t)) === false) return;
   if (!/^(copy|csv)/.test(t.dataset.act) && t.dataset.act !== 'pasteRead' && t.dataset.act !== 'impRun') render();
 });
 
@@ -823,7 +1054,13 @@ document.addEventListener('change', e => {
     refreshRow(st); showTabs();
     return;
   }
-  if (el.id === 'subject') { data.subject = el.value; changed(); return; }
+  if (el.id === 'subject') { data.subject = el.value; changed(); whenReleased(render); return; }
+  if (el.id === 'year') {
+    const y = el.value.trim();
+    if (y && !/^\d{4}$/.test(y)) { toast('年度は西暦4けたで入れてください(例: 2026)。'); render(); return; }
+    data.year = y; changed(); render(); return;
+  }
+  if (el.id === 'grade') { data.grade = el.value; changed(); render(); return; }
   if (el.id === 'classSel') { classId = el.value; autosave(); render(); return; }
   if (el.id === 'periodSel') { period = el.value; autosave(); render(); return; }
   if (el.id === 'rosterFile' && el.files[0]) { readRosterFile(el.files[0]).finally(() => { el.value = ''; }); return; }
@@ -877,9 +1114,12 @@ document.addEventListener('paste', e => {
   }));
   if (outside) errors.push(`表からはみ出した値が${outside}個あります`);
   if ((overwrite || errors.length) && !confirm(`${overwrite ? `入力済みの${overwrite}か所を書き換えます。` : ''}${errors.length ? `入れられない値が${errors.length}件あります。列や行がずれていないか確かめてください。` : ''}\n貼り付けますか?`)) return;
-  for (const c of changes) putScore(findStudent(c.id), c.item, c.after);
+  /* 戻すのは表の上の「貼り付けを元に戻す」。控えだけ残す */
+  guard('得点の貼り付け', () => {
+    for (const c of changes) putScore(findStudent(c.id), c.item, c.after);
+    if (changes.length) changed();
+  }, false);
   pasteLog = { changes, errors };
-  if (changes.length) changed();
   render();
 });
 function putScore(st, item, value) {
@@ -888,34 +1128,34 @@ function putScore(st, item, value) {
 
 /* Edge と Chrome では同じファイルに上書きする。使えないブラウザではダウンロードになる */
 const FILE_TYPES = [{ description: '成績データ', accept: { 'application/json': ['.json'] } }];
-const suggestedName = () => `${data.subject || '成績'}_${new Date().toLocaleDateString('sv')}.json`;
-function forgetFile() { fileHandle = null; fileName = ''; pasteLog = null; }
+const fileLabel = (...rest) => [...(titleParts(data).length ? titleParts(data) : ['成績']), ...rest].join('_').replace(/[\\/:*?"<>|]/g, '_');
+const suggestedName = () => `${fileLabel(today())}.json`;
 async function saveFile(asNew) {
-  if (!data.subject.trim() && !confirm('教科が空欄です。ファイル名に教科が入らないので、他の教科と取り違えるかもしれません。このまま保存しますか?')) return $('#subject').focus();
-  const json = JSON.stringify(data);
+  const blank = [['year', '年度'], ['grade', '学年'], ['subject', '教科']].filter(([k]) => !data[k].trim());
+  if (blank.length && !confirm(`${blank.map(x => x[1]).join('・')}が空欄です。ファイル名に入らないので、他のデータと取り違えるかもしれません。このまま保存しますか?`)) return $('#' + blank[0][0]).focus();
+  const json = JSON.stringify(data), id = data.id, old = handles.get(id);
   let name = '';
   if (window.showSaveFilePicker) {
     try {
-      const handle = !asNew && fileHandle ? fileHandle : await window.showSaveFilePicker({ suggestedName: fileName || suggestedName(), types: FILE_TYPES });
+      const handle = !asNew && old ? old : await window.showSaveFilePicker({ suggestedName: fileName || suggestedName(), types: FILE_TYPES });
       const w = await handle.createWritable();
       await w.write(json); await w.close();
-      fileHandle = handle; name = handle.name;
+      handles.set(id, handle); name = handle.name;
     } catch (e) {
       if (e.name === 'AbortError') return;
-      fileHandle = null;
+      handles.delete(id);
     }
   }
   if (!name) { name = suggestedName(); download(name, json, 'application/json'); }
-  fileName = name; unsaved = json !== JSON.stringify(data); autosave();
+  if (data.id === id) { fileName = name; unsaved = json !== JSON.stringify(data); autosave(); }
   toast(`「${name}」に保存しました。`);
 }
 async function openData(file, handle) {
   try {
     const next = normalize(JSON.parse(await file.text()));
-    if (unsaved && !confirm('ファイルに保存していない変更は失われます。開きますか?')) return;
-    data = next; classId = null; period = '1'; unsaved = false; importState = null;
-    fileHandle = handle; fileName = file.name; pasteLog = null;
-    autosave(); render(); toast('ファイルを開きました。');
+    if (unsaved && storageBroken && !confirm('ファイルに保存していない変更は失われます。開きますか?')) return;
+    if (!adopt(next, file.name, handle, true, 'ファイルを開く操作')) return;
+    render(); toast('ファイルを開きました。');
   } catch (err) { toast('開けませんでした: ' + err.message); }
 }
 $('#btnSave').addEventListener('click', () => saveFile(false));
@@ -930,8 +1170,15 @@ $('#btnOpen').addEventListener('click', async () => {
 window.addEventListener('beforeunload', e => { if (unsaved && storageBroken) e.preventDefault(); });
 
 try {
-  const kept = JSON.parse(localStorage.getItem(STORE) || 'null');
-  if (kept) { data = normalize(kept.data); unsaved = !!kept.unsaved; classId = kept.classId; period = String(kept.period || '1'); fileName = String(kept.fileName || ''); tab = data.classes.length ? 'scores' : 'settings'; }
+  const last = sessionStorage.getItem(LAST) || localStorage.getItem(LAST);
+  if (!openBook(last)) { const b = listBooks()[0]; if (b) openBook(b.id); }
+  /* ver 0.8 までの控え(1件だけ)を、新しい形に移す。移せたことを確かめてから元を消す */
+  const old = JSON.parse(localStorage.getItem(LEGACY) || 'null');
+  if (old) {
+    adopt(normalize(old.data), String(old.fileName || ''), null, !old.unsaved, '前の版の控えを読み込む操作');
+    classId = old.classId; period = String(old.period || '1'); autosave();
+    if (!storageBroken && readEntry(BOOK + data.id)) localStorage.removeItem(LEGACY);
+  }
 } catch (e) { toast('控えを読めませんでした。保存したファイルを開いてください。'); }
-if (!data.classes.length) tab = 'roster';
+tab = data.classes.length ? 'scores' : 'roster';
 render();

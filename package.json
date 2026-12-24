@@ -1,0 +1,12 @@
+{
+  "name": "seiseki-shori",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "node src/build.js",
+    "test": "node src/test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
