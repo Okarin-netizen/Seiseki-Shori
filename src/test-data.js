@@ -44,8 +44,8 @@ const { chromium } = require('playwright');
   assert.strictEqual((await snaps(page))[0], '前の状態に戻す操作の前');
 
   // 学年ごとの切り替えとファイル名
-  const [file2, name2] = await save(page, 'g2.json');
-  assert(/^2026年度_2年_技術_\d{4}-\d\d-\d\d\.json$/.test(name2), name2);
+  const [file2, name2] = await save(page, 'g2.seiseki');
+  assert(/^2026年度_2年_技術_\d{4}-\d\d-\d\d\.seiseki$/.test(name2), name2);
   await page.click('[data-tab=data]'); await page.click('[data-act=bookNew]');
   assert.strictEqual(await page.inputValue('#subject'), '技術');
   await roster(page, '学年\t組\t番号\t氏名\n1\t1\t1\t見本 花子');

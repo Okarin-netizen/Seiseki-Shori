@@ -137,7 +137,7 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
 <body>
 <header>
   <div class="bar">
-    <h1>成績処理<span class="note">(試作版 ver 0.14.0)</span></h1>
+    <h1>成績処理<span class="note">(試作版 ver 0.15.0)</span></h1>
     <label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
     <label>教科 <input id="subject" size="6" placeholder="例: 数学"></label>
@@ -147,8 +147,8 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
     <button id="btnSave" class="primary">ファイルに保存</button>
     <button id="btnSaveAs">別名で保存</button>
     <button id="btnOpen">ファイルを開く</button>
-    <input type="file" id="fileOpen" accept=".json" hidden>
-    <input type="file" id="mergeFiles" accept=".json" multiple hidden>
+    <input type="file" id="fileOpen" accept=".seiseki,.json" hidden>
+    <input type="file" id="mergeFiles" accept=".seiseki,.json" multiple hidden>
     <input type="file" id="scoreFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
   </div>
   <div class="bar"><nav id="tabs"></nav><span style="flex:1"></span><span id="saveState" class="note"></span></div>
@@ -156,9 +156,10 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
 </header>
 <main id="main"></main>
 <footer class="note" style="text-align:center;padding:12px">
-<div>ver 0.14.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.15.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary style="cursor:pointer">更新履歴</summary>
 <table style="margin:8px auto;text-align:left">
+<tr><td>ver 0.15.0</td><td>2026-12-24</td><td>保存ファイルを、このアプリ専用の「.seiseki」に変更。ほかのファイルと見分けやすくなる。前の版で保存した「.json」もそのまま開ける。「.json」を開いて「ファイルに保存」すると同じファイルに上書きし、「別名で保存」すると「.seiseki」になる</td></tr>
 <tr><td>ver 0.14.0</td><td>2026-12-24</td><td>先生ごとに入れたファイルを、1つにまとめられるように(「データと控え」)。集めたファイルをまとめて選ぶと、クラスごとに何個の点が入るかを確かめられる。点が食い違う所は自動で決めず、どちらを使うか先生が選ぶ。保留・手直し・メモなども一緒にまとめる</td></tr>
 <tr><td>ver 0.13.0</td><td>2026-12-24</td><td>「3 得点」の表で、矢印キーを使って上下左右のマスへ移れるように。これまでは上下だけだった。表の端では止まる。移った先のマスが、固定した見出しや氏名の下に隠れないようにした</td></tr>
 <tr><td>ver 0.12.0</td><td>2026-12-24</td><td>特別支援学級の生徒を、交流学級に入れて成績を付けられるように。「2 名簿」で生徒ごとに、交流学級、特別支援学級のまま、「授業を受けていない」から選ぶ。名簿を読み込むときにも選べる。交流の生徒は学級の最後に「交流」と付けて並び、校務への貼り付けでは、ほかの生徒の行がずれないよう、位置を選ぶまで別に分ける</td></tr>
