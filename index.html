@@ -31,10 +31,10 @@ SOFTWARE.
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>成績処理(試作版)</title>
 <style>
-/* 見た目は「教務手帳」。紺の表紙に白い題箋(年度・学年・教科)、見出し札、青い罫の帳面、赤ペンの書き込み。
+/* 見た目は「教務手帳」。明るい青の表紙に白い題箋(年度・学年・教科)、見出し札、青い罫の帳面、赤ペンの書き込み。
    赤は「先生が見る所」と「消す」だけに使う。角丸の箱で囲まず、罫と余白で分ける */
-:root{--cover:#1f2d44;--cover2:#3b4c68;--ink:#1c2128;--sub:#55606c;--rule:#bccad7;--rule2:#7890a6;--field:#8391a0;--paper:#fff;--head:#f1f5f8;--desk:#dfe4e9;
-  --acc:#1f3f6e;--accbg:#e4edf6;--pen:#bd261b;--hi:#d9e8f5;--hiink:#123f70;--lo:#fae3d3;--loink:#85350d}
+:root{--cover:#2b6a9e;--cover2:#d5e6f3;--ink:#1c2128;--sub:#55606c;--rule:#c3d5e4;--rule2:#7fa3c2;--field:#8391a0;--paper:#fff;--head:#eff6fb;--desk:#eaf1f6;
+  --acc:#1f5f96;--accbg:#e5f1fa;--pen:#cb2f23;--hi:#d8ebfa;--hiink:#134f82;--lo:#fde6d5;--loink:#85350d}
 *{box-sizing:border-box}
 body{margin:0;background:var(--desk);color:var(--ink);font:14px/1.6 "BIZ UDPGothic","BIZ UDPゴシック",Meiryo,"Hiragino Kaku Gothic ProN","Yu Gothic UI",sans-serif}
 ::selection{background:#ffe48a;color:var(--ink)}
@@ -52,14 +52,14 @@ header{background:var(--cover);color:#fff;position:sticky;top:0;z-index:5;paddin
 .title input,.title select{border:0;border-bottom:1px solid var(--field);border-radius:0;background:transparent;padding:0 4px;height:23px;font-weight:700}
 .title label{color:var(--sub);font-size:12px}.title input,.title select{color:var(--ink);font-size:14px}
 header>.bar>label{margin-right:4px}header>.bar>label select{color:var(--ink);border-color:#fff;font-weight:700}
-header>.bar>button{background:transparent;color:#fff;border-color:#8c9bb1}header>.bar>button:hover{border-color:#fff;background:var(--cover2)}
+header>.bar>button{background:transparent;color:#fff;border-color:#b5d0e5}header>.bar>button:hover{border-color:#fff;background:#215680}
 header>.bar>button.primary{background:#fff;color:var(--cover);border-color:#fff;font-weight:700}
 header>.bar :focus-visible{outline-color:#ffd24d}
 .title :focus-visible{outline-color:var(--acc)}
-#saveState{color:#d5dde8}#saveState.broken{color:#fff;background:var(--pen);padding:1px 8px}
+#saveState{color:#fff}#saveState.broken{color:#fff;background:var(--pen);padding:1px 8px}
 nav{display:flex;gap:3px;margin-top:8px;flex-wrap:wrap}
-nav button{border:0;border-radius:3px 3px 0 0;background:var(--cover2);color:#e8edf4;padding:5px 16px 4px}
-nav button:hover{background:#4d6080}
+nav button{border:0;border-radius:3px 3px 0 0;background:var(--cover2);color:#1d3b55;padding:5px 16px 4px}
+nav button:hover{background:#e9f3fa}
 nav button.on,nav button.on:hover{background:var(--paper);color:var(--ink);font-weight:700}
 .badge{display:inline-block;background:var(--pen);color:#fff;border-radius:2px;padding:0 6px;font-size:12px;font-weight:700;line-height:18px;margin-left:6px}
 
@@ -82,7 +82,7 @@ button:hover{border-color:var(--acc);background:var(--accbg)}
 button:active{background:var(--hi)}
 button:disabled,button:disabled:hover{opacity:.45;cursor:default;border-color:var(--field);background:var(--paper)}
 button.primary,button.primary:hover{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
-button.primary:not(:disabled):hover{background:#16305a}
+button.primary:not(:disabled):hover{background:#174a77}
 button.danger{color:var(--pen);border-color:transparent;background:transparent;text-decoration:underline;text-underline-offset:3px;padding:4px 8px}
 button.danger:hover{border-color:var(--pen)}
 button.link{border:0;background:none;padding:0;color:var(--acc);text-decoration:underline;text-decoration-color:var(--rule2);text-underline-offset:3px;text-align:left}
@@ -157,7 +157,7 @@ tr.sum td{font-weight:700;background:var(--head);border-top:2px solid var(--rule
 /* 印刷する紙とパスワードの箱 */
 .paper{max-width:900px}.paper h3{break-after:avoid}.paper table{margin:4px 0}.paper .part{break-inside:avoid}.paper table.wide{width:100%}.paper th{white-space:normal}
 .verdict{margin:4px 0 0}.verdict b{font-size:17px}
-#passBox{border:1px solid var(--rule2);border-radius:3px;padding:16px 20px;width:min(520px,calc(100vw - 32px));color:var(--ink)}#passBox::backdrop{background:rgba(31,45,68,.5)}#passBox p{margin:8px 0}
+#passBox{border:1px solid var(--rule2);border-radius:3px;padding:16px 20px;width:min(520px,calc(100vw - 32px));color:var(--ink)}#passBox::backdrop{background:rgba(30,60,90,.4)}#passBox p{margin:8px 0}
 footer{padding:14px;text-align:center}
 #history table{margin:8px auto;max-width:1100px;text-align:left}#history td{white-space:normal;vertical-align:top}#history td:nth-child(-n+2){white-space:nowrap}
 @page{size:A4;margin:12mm}
