@@ -137,7 +137,7 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
 <body>
 <header>
   <div class="bar">
-    <h1>成績処理<span class="note">(試作版 ver 0.12.0)</span></h1>
+    <h1>成績処理<span class="note">(試作版 ver 0.13.0)</span></h1>
     <label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
     <label>教科 <input id="subject" size="6" placeholder="例: 数学"></label>
@@ -155,9 +155,10 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
 </header>
 <main id="main"></main>
 <footer class="note" style="text-align:center;padding:12px">
-<div>ver 0.12.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.13.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary style="cursor:pointer">更新履歴</summary>
 <table style="margin:8px auto;text-align:left">
+<tr><td>ver 0.13.0</td><td>2026-12-24</td><td>「3 得点」の表で、矢印キーを使って上下左右のマスへ移れるように。これまでは上下だけだった。表の端では止まる。移った先のマスが、固定した見出しや氏名の下に隠れないようにした</td></tr>
 <tr><td>ver 0.12.0</td><td>2026-12-24</td><td>特別支援学級の生徒を、交流学級に入れて成績を付けられるように。「2 名簿」で生徒ごとに、交流学級、特別支援学級のまま、「授業を受けていない」から選ぶ。名簿を読み込むときにも選べる。交流の生徒は学級の最後に「交流」と付けて並び、校務への貼り付けでは、ほかの生徒の行がずれないよう、位置を選ぶまで別に分ける</td></tr>
 <tr><td>ver 0.11.1</td><td>2026-12-24</td><td>「学年全体」に全校の生徒が出る不具合を修正。全学年が入った名簿では、取り込む学年を選ぶ。すでに全学年を取り込んだデータでは、「1年全体」「2年全体」のように学年ごとに分けて表示。名簿の「学年の列」も選べるように</td></tr>
 <tr><td>ver 0.11.0</td><td>2026-12-24</td><td>「5 結果・書き出し」に3つの画面を追加。「分布と平均」は、評価と評定の人数と割合、項目ごとの平均点をクラス別と学年全体で出し、基準を変えたときの人数を試せる。「1人分の内訳」は、項目ごとの点から評価と評定が決まるまでを1枚にまとめて印刷できる(「4 要確認」の氏名からも開ける)。「成績一覧」は、クラスごとにA4で印刷できる。校務に貼ったあと、校務の表をコピーして貼ると、違うマスと1行ずれを知らせる「照らし合わせ」も追加</td></tr>
