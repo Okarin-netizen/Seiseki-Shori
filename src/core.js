@@ -103,11 +103,12 @@ function evaluate(student, items, settings, period = '1') {
     }
     const o = GRADES[scale].includes(ov[v.id]) ? ov[v.id] : null;
     if (o && o !== auto && !student.hold) manual = true;
-    r.vp[v.id] = { stats: s, auto, override: o, grade: o || auto };
+    r.vp[v.id] = { stats: s, cuts, auto, override: o, grade: o || auto };
   }
   const grades = settings.viewpoints.map(v => r.vp[v.id].grade);
   if (!student.hold && grades.length && grades.every(Boolean) && hyoteiReady(settings)) {
-    r.hyoteiAuto = hyoteiFromSum(settings, grades.reduce((a, g) => a + settings.gradePoints[scale][g], 0));
+    r.sum = grades.reduce((a, g) => a + settings.gradePoints[scale][g], 0);
+    r.hyoteiAuto = hyoteiFromSum(settings, r.sum);
   }
   const oh = [1, 2, 3, 4, 5].includes(ov.h) ? ov.h : null;
   if (oh && oh !== r.hyoteiAuto && !student.hold) manual = true;
@@ -157,7 +158,7 @@ function evaluatePeriod(student, items, settings, period) {
   const scale = settings.scale;
   const ov = (st.override && st.override[scale]) || {};
   const parts = terms.filter(t => settings.termWeights[t] > 0)
-    .map(t => ({ w: settings.termWeights[t], r: evaluatePeriod(student, items, settings, String(t)) }));
+    .map(t => ({ term: t, w: settings.termWeights[t], r: evaluatePeriod(student, items, settings, String(t)) }));
   let tie = false, lacking = false, manual = false;
   const mean = values => {
     if (!values.length || values.some(v => v == null)) return null;
@@ -165,24 +166,24 @@ function evaluatePeriod(student, items, settings, period) {
     if (Math.abs(m - Math.floor(m) - 0.5) < EPS) tie = true;
     return m;
   };
-  const r = { vp: {}, hyotei: null, hyoteiAuto: null, marks: [], missing: parts.reduce((a, p) => a + p.r.missing, 0) };
+  const r = { vp: {}, parts, hyotei: null, hyoteiAuto: null, marks: [], missing: parts.reduce((a, p) => a + p.r.missing, 0) };
   const points = settings.gradePoints[scale];
   for (const v of settings.viewpoints) {
     const s = vpStats(student, used, v.id);
-    let auto = null;
+    let auto = null, m = null;
     if (!st.hold && !held) {
-      const m = mean(parts.map(p => (p.r.vp[v.id].grade ? points[p.r.vp[v.id].grade] : null)));
+      m = mean(parts.map(p => (p.r.vp[v.id].grade ? points[p.r.vp[v.id].grade] : null)));
       /* 平均にいちばん近い点の段階。同じ近さなら上の段階 */
       if (m === null) lacking = true;
       else auto = GRADES[scale].reduce((best, g) => (Math.abs(points[g] - m) < Math.abs(points[best] - m) - EPS ? g : best));
     }
     const o = GRADES[scale].includes(ov[v.id]) ? ov[v.id] : null;
     if (o && o !== auto && !st.hold) manual = true;
-    r.vp[v.id] = { stats: s, auto, override: o, grade: o || auto };
+    r.vp[v.id] = { stats: s, mean: m, auto, override: o, grade: o || auto };
   }
   if (!st.hold && !held) {
     const m = mean(parts.map(p => p.r.hyotei));
-    if (m === null) lacking = true; else r.hyoteiAuto = Math.round(m + EPS);
+    if (m === null) lacking = true; else { r.hyoteiMean = m; r.hyoteiAuto = Math.round(m + EPS); }
   }
   const oh = [1, 2, 3, 4, 5].includes(ov.h) ? ov.h : null;
   if (oh && oh !== r.hyoteiAuto && !st.hold) manual = true;
@@ -219,8 +220,8 @@ function signature(student, state, result) {
     Object.values(result.vp).map(v => [v.grade, v.stats.got, v.stats.full]), result.hyotei]);
 }
 
-/* CSV / タブ区切りを行と列に分ける */
-function parseTable(text) {
+/* CSV / タブ区切りを行と列に分ける。splitTable は空の行も残す */
+function splitTable(text) {
   const src = String(text).replace(/^\uFEFF/, '');
   /* 1行目が表題のこともあるので、先頭の10行を見て区切りを決める */
   const delim = src.split(/\r?\n/, 10).some(l => l.includes('\t')) ? '\t' : ',';
@@ -237,8 +238,9 @@ function parseTable(text) {
     else if (c !== '\r') cell += c;
   }
   if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
-  return rows.filter(r => r.some(x => x.trim() !== ''));
+  return rows;
 }
+const parseTable = text => splitTable(text).filter(r => r.some(x => x.trim() !== ''));
 
 function decodeBytes(buf) {
   const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
@@ -438,4 +440,112 @@ function copyItems(items, from, to, labels, newId) {
   const have = items.filter(i => i.term === to);
   return items.filter(i => i.term === from).map(i => ({ ...i, id: newId(), term: to, name: i.name.split(labels[from]).join(labels[to]) }))
     .filter(n => !have.some(i => i.vp === n.vp && i.name === n.name));
+}
+
+/* ---------- 分布と集計 ---------- */
+/* 評価と評定の人数。転出は数えない。'' は評価の出ていない人数 */
+function distribution(students, items, settings, period) {
+  const count = keys => Object.fromEntries([...keys, ''].map(k => [k, 0]));
+  const out = { n: 0, h: count([5, 4, 3, 2, 1]) };
+  for (const v of settings.viewpoints) out[v.id] = count(GRADES[settings.scale]);
+  for (const st of students) {
+    if (st.moved) continue;
+    const r = evaluatePeriod(st, items, settings, period);
+    out.n++; out.h[r.hyotei || '']++;
+    for (const v of settings.viewpoints) out[v.id][r.vp[v.id].grade || '']++;
+  }
+  return out;
+}
+/* 項目の平均点。点が入っている生徒だけで出す(免・空欄・転出は除く) */
+function itemMean(students, itemId) {
+  const list = students.filter(s => !s.moved).map(s => s.scores[itemId]).filter(v => typeof v === 'number');
+  return { n: list.length, mean: list.length ? list.reduce((a, v) => a + v, 0) / list.length : null };
+}
+
+/* ---------- 校務に貼ったあとの照らし合わせ ---------- */
+const plainGrade = v => plainText(v).replace(/[〇◯]/g, '○').toUpperCase();
+
+/* 校務からコピーした表を読む。cols は貼り付けた列 [{ key, label }]、picked は先生が選び直した列 { key: 列 }。
+   氏名か番号の列があればそれで、なければ行の順で生徒と結ぶ */
+function readSchoolTable(text, students, viewpoints, cols, picked = {}) {
+  const rows = splitTable(text), isKey = t => /^(番号|出席番号|氏名|生徒氏名|名前|評定)$/.test(t) || viewpoints.some(v => plainText(v.name) === t);
+  const h = rows.slice(0, 10).findIndex(r => r.some(x => isKey(plainText(x))));
+  const head = h >= 0 ? rows[h].map(plainText) : [], body = rows.slice(h + 1).map(r => r.map(plainText));
+  const width = Math.max(0, ...rows.map(r => r.length)), all = [...Array(width).keys()];
+  const at = (r, i) => r[i] || '';
+  /* 氏名の列(姓と名が別の列のときは2列) */
+  const byName = n => (n ? students.filter(s => plainText(s.name) === n) : []);
+  let name = null, best = 0;
+  for (const c of [...all.map(i => [i]), ...all.slice(1).map(i => [i - 1, i])]) {
+    const hits = body.filter(r => byName(c.map(i => at(r, i)).join('')).length).length;
+    if (hits > best) { best = hits; name = c; }
+  }
+  const nameOf = r => (name ? name.map(i => at(r, i)).join('') : '');
+  /* 番号の列。評定の 1〜5 と取り違えないよう、氏名の左か、違う番号が6つ以上並ぶ列だけにする */
+  const nos = students.map(s => plainText(s.no));
+  let no = head.findIndex(x => /^(番号|出席番号)$/.test(x));
+  if (no < 0 && name) no = all.findIndex(i => i < name[0] && body.every(r => { const hit = byName(nameOf(r)); return hit.length !== 1 || at(r, i) === plainText(hit[0].no); }));
+  if (no < 0 && !name) no = all.findIndex(i => { const v = body.map(r => at(r, i)).filter(Boolean); return v.length > 5 && new Set(v).size === v.length && v.every(x => nos.includes(x)); });
+  /* 評価の列 */
+  /* 氏名や番号より左の列(学年や組)は、評価の列とみなさない */
+  const right = all.filter(i => i > Math.max(no, ...(name || [-1])));
+  const rest = right.length ? right : all.filter(i => i !== no && !(name || []).includes(i));
+  const byHead = cols.map(c => rest.find(i => head[i] && (head[i] === plainText(c.label) || (c.key !== 'h' && guessVp(head[i], viewpoints) === c.key))) ?? -1);
+  let guess = byHead;
+  if (byHead.includes(-1)) {
+    const like = rest.filter(i => { const v = body.map(r => plainGrade(at(r, i))).filter(Boolean); return v.length && v.filter(x => /^([AC]○?|B|[1-5])$/.test(x)).length * 2 >= v.length; });
+    if (rest.length === cols.length) guess = rest; else if (like.length === cols.length) guess = like;
+  }
+  const map = Object.fromEntries(cols.map((c, n) => [c.key, picked[c.key] ?? guess[n]]));
+  const out = { width, head, map, byRow: !name && no < 0, pairs: [], unknown: [], nameDiff: [], missing: [], count: null };
+  const cells = r => Object.fromEntries(cols.map(c => [c.key, map[c.key] < 0 ? null : plainGrade(at(r, map[c.key]))]));
+  if (out.byRow) {
+    /* 行の数が、貼った行数か、校務に残る人数か、名簿の全員と合うときだけ比べる */
+    const lists = [students.filter(s => !isOut(s)), students.filter(s => !s.moved), students];
+    const blank = r => !r.some(Boolean);
+    let n = body.length;
+    while (n > 0 && !lists.some(l => l.length === n) && blank(body[n - 1])) n--;
+    const list = lists.find(l => l.length === n);
+    if (!list || !n) out.count = { got: n, want: lists[0].length };
+    else out.pairs = list.map((student, i) => ({ student, cells: cells(body[i]) }));
+    return out;
+  }
+  const used = new Set();
+  const add = (r, student) => { used.add(student); out.pairs.push({ student, cells: cells(r), r }); };
+  const later = [];
+  for (const r of body) {
+    const n = no >= 0 ? at(r, no) : '', nm = nameOf(r);
+    if (!n && !nm) continue;
+    let hit = name ? byName(nm) : students.filter(s => plainText(s.no) === n);
+    if (hit.length > 1 && n) hit = hit.filter(s => plainText(s.no) === n);
+    hit = hit.filter(s => !used.has(s));
+    if (hit.length === 1) add(r, hit[0]); else later.push([r, n, nm]);
+  }
+  /* 氏名が合わない行は、残った生徒と番号で結び、氏名の違いを知らせる */
+  for (const [r, n, nm] of later) {
+    const hit = n ? students.filter(s => !used.has(s) && plainText(s.no) === n) : [];
+    if (name && hit.length === 1 && !byName(nm).length) { add(r, hit[0]); out.nameDiff.push({ student: hit[0], name: nm }); } else out.unknown.push([n, nm].filter(Boolean).join(' '));
+  }
+  out.pairs.sort((a, b) => body.indexOf(a.r) - body.indexOf(b.r));
+  out.missing = students.filter(s => !isOut(s) && !used.has(s));
+  return out;
+}
+
+/* 違うマスを出す。expect(生徒, 列) はアプリの結果。1行ずれていそうなら shift に、始まりの生徒と向きを入れる */
+function compareSchool(table, expect) {
+  const keys = Object.keys(table.map).filter(k => table.map[k] >= 0);
+  const want = (p, k) => plainGrade(expect(p.student, k));
+  const sent = table.pairs.filter(p => !isOut(p.student));
+  const diffs = sent.flatMap(p => keys.filter(k => p.cells[k] !== want(p, k)).map(k => ({ student: p.student, key: k, app: want(p, k), school: p.cells[k] })));
+  const outFilled = table.pairs.filter(p => isOut(p.student) && keys.some(k => p.cells[k])).map(p => p.student);
+  const app = sent.map(p => keys.map(k => want(p, k)).join('\t')), school = sent.map(p => keys.map(k => p.cells[k]).join('\t'));
+  const first = app.findIndex((x, i) => x !== school[i]);
+  let shift = null;
+  if (app.filter((x, i) => x !== school[i]).length >= 3) {
+    for (const step of [1, -1]) {
+      const idx = app.map((_, i) => i).filter(i => i >= first && i + step >= first && i + step < app.length);
+      if (idx.length >= 3 && idx.filter(i => school[i + step] === app[i]).length >= idx.length * 0.9) { shift = { student: sent[first].student, step }; break; }
+    }
+  }
+  return { n: sent.length, keys, diffs, outFilled, shift };
 }

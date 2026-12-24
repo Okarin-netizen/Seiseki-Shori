@@ -15,7 +15,7 @@
 
 ## ファイル
 
-- `src/core.js` … 計算(画面を使わない) / `src/xlsx.js` … Excel の名簿 / `src/store.js` … ブラウザの控え / `src/ui.js` … 画面と操作
+- `src/core.js` … 計算(画面を使わない) / `src/xlsx.js` … Excel の名簿 / `src/store.js` … ブラウザの控え / `src/ui.js` … 画面と操作 / `src/report.js` … 「5 結果」の分布・1人分の内訳・成績一覧・照らし合わせ
 - `src/template.html` … 画面の枠、見た目、更新履歴
 - `index.html` は `node src/build.js` で作る。手で直さない
 
@@ -23,7 +23,7 @@
 
 1. `src/template.html` の版(見出し・下の表記・更新履歴の3か所)を上げる
 2. `node src/build.js` で `index.html` を作る
-3. `npm test` を流す(計算・画面・控え・採点結果の取り込みの4つを同時に流す。約15秒)。不具合を直したら、それが戻らないことを確かめるテストを足す
+3. `npm test` を流す(計算・画面・控え・採点結果の取り込み・分布と内訳の5つを同時に流す。約15秒)。不具合を直したら、それが戻らないことを確かめるテストを足す
 4. PR(下書き)を出す。GitHub でも同じテストが流れる。緑を確かめ、赤のままマージしない
 
 main に入ると公開ページ(https://okarin-netizen.github.io/Seiseki-Shori/ )に自動で出ます。マージは岡田の「はい」を待ちます。
