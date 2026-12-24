@@ -1435,9 +1435,13 @@ function putScore(st, item, value) {
 }
 
 /* Edge と Chrome では同じファイルに上書きする。使えないブラウザではダウンロードになる */
-const FILE_TYPES = [{ description: '成績データ', accept: { 'application/json': ['.json'] } }];
+/* 保存は専用の .seiseki(中身は JSON)。ver 0.14 までの .json も開ける。種類を application/json にすると、保存の候補に .json が混ざる */
+const FILE_EXT = '.seiseki', FILE_MIME = 'application/x-seiseki';
+const SAVE_TYPES = [{ description: '成績データ', accept: { [FILE_MIME]: [FILE_EXT] } }];
+const OPEN_TYPES = [{ description: '成績データ', accept: { [FILE_MIME]: [FILE_EXT], 'application/json': ['.json'] } }];
+const baseName = name => name.replace(/\.(json|seiseki)$/i, '');
 const fileLabel = (...rest) => [...(titleParts(data).length ? titleParts(data) : ['成績']), ...rest].join('_').replace(/[\\/:*?"<>|]/g, '_');
-const suggestedName = () => `${fileLabel(today())}.json`;
+const suggestedName = () => fileLabel(today()) + FILE_EXT;
 async function saveFile(asNew) {
   const blank = [['year', '年度'], ['grade', '学年'], ['subject', '教科']].filter(([k]) => !data[k].trim());
   if (blank.length && !confirm(`${blank.map(x => x[1]).join('・')}が空欄です。ファイル名に入らないので、他のデータと取り違えるかもしれません。このまま保存しますか?`)) return $('#' + blank[0][0]).focus();
@@ -1445,7 +1449,7 @@ async function saveFile(asNew) {
   let name = '';
   if (window.showSaveFilePicker) {
     try {
-      const handle = !asNew && old ? old : await window.showSaveFilePicker({ suggestedName: fileName || suggestedName(), types: FILE_TYPES });
+      const handle = !asNew && old ? old : await window.showSaveFilePicker({ suggestedName: fileName ? baseName(fileName) + FILE_EXT : suggestedName(), types: SAVE_TYPES });
       const w = await handle.createWritable();
       await w.write(json); await w.close();
       handles.set(id, handle); name = handle.name;
@@ -1454,7 +1458,7 @@ async function saveFile(asNew) {
       handles.delete(id);
     }
   }
-  if (!name) { name = suggestedName(); download(name, json, 'application/json'); }
+  if (!name) { name = suggestedName(); download(name, json, FILE_MIME); }
   if (data.id === id) { fileName = name; unsaved = json !== JSON.stringify(data); autosave(); }
   toast(`「${name}」に保存しました。`);
 }
@@ -1471,7 +1475,7 @@ $('#btnSaveAs').addEventListener('click', () => saveFile(true));
 $('#btnOpen').addEventListener('click', async () => {
   if (!window.showOpenFilePicker) return $('#fileOpen').click();
   try {
-    const [handle] = await window.showOpenFilePicker({ types: FILE_TYPES });
+    const [handle] = await window.showOpenFilePicker({ types: OPEN_TYPES });
     await openData(await handle.getFile(), handle);
   } catch (e) { if (e.name !== 'AbortError') $('#fileOpen').click(); }
 });

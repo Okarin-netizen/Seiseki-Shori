@@ -137,7 +137,7 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
 <body>
 <header>
   <div class="bar">
-    <h1>成績処理<span class="note">(試作版 ver 0.14.0)</span></h1>
+    <h1>成績処理<span class="note">(試作版 ver 0.15.0)</span></h1>
     <label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
     <label>教科 <input id="subject" size="6" placeholder="例: 数学"></label>
@@ -147,8 +147,8 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
     <button id="btnSave" class="primary">ファイルに保存</button>
     <button id="btnSaveAs">別名で保存</button>
     <button id="btnOpen">ファイルを開く</button>
-    <input type="file" id="fileOpen" accept=".json" hidden>
-    <input type="file" id="mergeFiles" accept=".json" multiple hidden>
+    <input type="file" id="fileOpen" accept=".seiseki,.json" hidden>
+    <input type="file" id="mergeFiles" accept=".seiseki,.json" multiple hidden>
     <input type="file" id="scoreFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
   </div>
   <div class="bar"><nav id="tabs"></nav><span style="flex:1"></span><span id="saveState" class="note"></span></div>
@@ -156,9 +156,10 @@ tr.sum td{font-weight:700;background:#eef1ef}td.pct{text-align:right}td.pct .not
 </header>
 <main id="main"></main>
 <footer class="note" style="text-align:center;padding:12px">
-<div>ver 0.14.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.15.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary style="cursor:pointer">更新履歴</summary>
 <table style="margin:8px auto;text-align:left">
+<tr><td>ver 0.15.0</td><td>2026-12-24</td><td>保存ファイルを、このアプリ専用の「.seiseki」に変更。ほかのファイルと見分けやすくなる。前の版で保存した「.json」もそのまま開ける。「.json」を開いて「ファイルに保存」すると同じファイルに上書きし、「別名で保存」すると「.seiseki」になる</td></tr>
 <tr><td>ver 0.14.0</td><td>2026-12-24</td><td>先生ごとに入れたファイルを、1つにまとめられるように(「データと控え」)。集めたファイルをまとめて選ぶと、クラスごとに何個の点が入るかを確かめられる。点が食い違う所は自動で決めず、どちらを使うか先生が選ぶ。保留・手直し・メモなども一緒にまとめる</td></tr>
 <tr><td>ver 0.13.0</td><td>2026-12-24</td><td>「3 得点」の表で、矢印キーを使って上下左右のマスへ移れるように。これまでは上下だけだった。表の端では止まる。移った先のマスが、固定した見出しや氏名の下に隠れないようにした</td></tr>
 <tr><td>ver 0.12.0</td><td>2026-12-24</td><td>特別支援学級の生徒を、交流学級に入れて成績を付けられるように。「2 名簿」で生徒ごとに、交流学級、特別支援学級のまま、「授業を受けていない」から選ぶ。名簿を読み込むときにも選べる。交流の生徒は学級の最後に「交流」と付けて並び、校務への貼り付けでは、ほかの生徒の行がずれないよう、位置を選ぶまで別に分ける</td></tr>
@@ -1300,7 +1301,7 @@ async function readMergeFiles(list) {
   for (const f of list) {
     try {
       const d = normalize(JSON.parse(await f.text())), same = state.files.filter(x => x.name === f.name).length;
-      state.files.push({ name: f.name, label: f.name.replace(/\.json$/i, '') + (same ? `(${same + 1})` : ''), d });
+      state.files.push({ name: f.name, label: baseName(f.name) + (same ? `(${same + 1})` : ''), d });
     } catch (e) { state.bad.push({ label: f.name, why: 'このアプリの保存ファイルとして読めません' }); }
   }
   if (state.book !== data.id) return;
@@ -1312,7 +1313,7 @@ async function readMergeFiles(list) {
 function viewMerge() {
   const ready = data.classes.length && !data.isSample;
   if (!mergeNow()) return `<section id="merge"><h2>先生ごとのファイルを1つにまとめる</h2>
-<ol><li>名簿・評価項目・基準を入れたファイルを1つ作り、ほかの先生に配る</li><li>それぞれの先生が「ファイルを開く」で開き、担当の分を入れて「別名で保存」する(例: 2年_技術_1組2組.json)</li><li>まとめる先生が、もとのデータを開いた状態で、集めたファイルを下のボタンからまとめて選ぶ</li></ol>
+<ol><li>名簿・評価項目・基準を入れたファイルを1つ作り、ほかの先生に配る</li><li>それぞれの先生が「ファイルを開く」で開き、担当の分を入れて「別名で保存」する(例: 2年_技術_1組2組.seiseki)</li><li>まとめる先生が、もとのデータを開いた状態で、集めたファイルを下のボタンからまとめて選ぶ</li></ol>
 <p><button class="primary" data-act="mgPick"${ready ? '' : ' disabled'}>集めたファイルを選ぶ(いくつでも)</button> <span class="note">${ready ? '入れる前に、何が入るかを確かめられます。' : '先に、もとになるデータを開いてください。'}</span></p></section>`;
   const p = mergePlan(), out = p.data, rejected = [...mergeState.bad, ...p.rejected];
   const list = a => `<ul class="list">${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
@@ -2792,9 +2793,13 @@ function putScore(st, item, value) {
 }
 
 /* Edge と Chrome では同じファイルに上書きする。使えないブラウザではダウンロードになる */
-const FILE_TYPES = [{ description: '成績データ', accept: { 'application/json': ['.json'] } }];
+/* 保存は専用の .seiseki(中身は JSON)。ver 0.14 までの .json も開ける。種類を application/json にすると、保存の候補に .json が混ざる */
+const FILE_EXT = '.seiseki', FILE_MIME = 'application/x-seiseki';
+const SAVE_TYPES = [{ description: '成績データ', accept: { [FILE_MIME]: [FILE_EXT] } }];
+const OPEN_TYPES = [{ description: '成績データ', accept: { [FILE_MIME]: [FILE_EXT], 'application/json': ['.json'] } }];
+const baseName = name => name.replace(/\.(json|seiseki)$/i, '');
 const fileLabel = (...rest) => [...(titleParts(data).length ? titleParts(data) : ['成績']), ...rest].join('_').replace(/[\\/:*?"<>|]/g, '_');
-const suggestedName = () => `${fileLabel(today())}.json`;
+const suggestedName = () => fileLabel(today()) + FILE_EXT;
 async function saveFile(asNew) {
   const blank = [['year', '年度'], ['grade', '学年'], ['subject', '教科']].filter(([k]) => !data[k].trim());
   if (blank.length && !confirm(`${blank.map(x => x[1]).join('・')}が空欄です。ファイル名に入らないので、他のデータと取り違えるかもしれません。このまま保存しますか?`)) return $('#' + blank[0][0]).focus();
@@ -2802,7 +2807,7 @@ async function saveFile(asNew) {
   let name = '';
   if (window.showSaveFilePicker) {
     try {
-      const handle = !asNew && old ? old : await window.showSaveFilePicker({ suggestedName: fileName || suggestedName(), types: FILE_TYPES });
+      const handle = !asNew && old ? old : await window.showSaveFilePicker({ suggestedName: fileName ? baseName(fileName) + FILE_EXT : suggestedName(), types: SAVE_TYPES });
       const w = await handle.createWritable();
       await w.write(json); await w.close();
       handles.set(id, handle); name = handle.name;
@@ -2811,7 +2816,7 @@ async function saveFile(asNew) {
       handles.delete(id);
     }
   }
-  if (!name) { name = suggestedName(); download(name, json, 'application/json'); }
+  if (!name) { name = suggestedName(); download(name, json, FILE_MIME); }
   if (data.id === id) { fileName = name; unsaved = json !== JSON.stringify(data); autosave(); }
   toast(`「${name}」に保存しました。`);
 }
@@ -2828,7 +2833,7 @@ $('#btnSaveAs').addEventListener('click', () => saveFile(true));
 $('#btnOpen').addEventListener('click', async () => {
   if (!window.showOpenFilePicker) return $('#fileOpen').click();
   try {
-    const [handle] = await window.showOpenFilePicker({ types: FILE_TYPES });
+    const [handle] = await window.showOpenFilePicker({ types: OPEN_TYPES });
     await openData(await handle.getFile(), handle);
   } catch (e) { if (e.name !== 'AbortError') $('#fileOpen').click(); }
 });

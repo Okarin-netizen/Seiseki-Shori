@@ -146,13 +146,19 @@ const { chromium } = require('playwright');
   assert(fs.readFileSync(await dl.path(), 'utf8').includes('調査書 評定'));
   await page.evaluate(() => {
     window.writes = []; window.picks = 0;
-    window.showSaveFilePicker = async () => { window.picks++; return { name: 'x.json', createWritable: async () => ({ write: async t => window.writes.push(t), close: async () => {} }) }; };
+    window.showSaveFilePicker = async o => { window.picks++; window.asked = o; return { name: window.picks === 1 ? 'x.json' : o.suggestedName, createWritable: async () => ({ write: async t => window.writes.push(t), close: async () => {} }) }; };
   });
   await page.click('#btnSave'); await page.click('#btnSave'); await page.waitForTimeout(100);
   assert.deepStrictEqual(await page.evaluate(() => [window.picks, window.writes.length]), [1, 2]);
   assert((await page.textContent('#saveState')).includes('x.json'));
   await page.click('#btnSaveAs'); await page.waitForTimeout(100);
   assert.strictEqual(await page.evaluate(() => window.picks), 2);
+  // 前の版の .json は同じファイルに上書きし、別名で保存すると専用の .seiseki になる。開くときは両方選べる
+  assert((await page.textContent('#saveState')).includes('x.seiseki'));
+  assert.deepStrictEqual(await page.evaluate(() => Object.values(window.asked.types[0].accept).flat()), ['.seiseki']);
+  assert.deepStrictEqual(await page.evaluate(() => Object.values(OPEN_TYPES[0].accept).flat()), ['.seiseki', '.json']);
+  assert.strictEqual(await page.getAttribute('#fileOpen', 'accept'), '.seiseki,.json');
+  assert.strictEqual(await page.getAttribute('#mergeFiles', 'accept'), '.seiseki,.json');
   await page.click('[data-tab=settings]'); await page.screenshot({ path: path.join(tmp, 'settings.png'), fullPage: true });
   await page.click('[data-tab=roster]');
   // 貼り付けの確認、一覧、取り消し

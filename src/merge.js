@@ -173,7 +173,7 @@ async function readMergeFiles(list) {
   for (const f of list) {
     try {
       const d = normalize(JSON.parse(await f.text())), same = state.files.filter(x => x.name === f.name).length;
-      state.files.push({ name: f.name, label: f.name.replace(/\.json$/i, '') + (same ? `(${same + 1})` : ''), d });
+      state.files.push({ name: f.name, label: baseName(f.name) + (same ? `(${same + 1})` : ''), d });
     } catch (e) { state.bad.push({ label: f.name, why: 'このアプリの保存ファイルとして読めません' }); }
   }
   if (state.book !== data.id) return;
@@ -185,7 +185,7 @@ async function readMergeFiles(list) {
 function viewMerge() {
   const ready = data.classes.length && !data.isSample;
   if (!mergeNow()) return `<section id="merge"><h2>先生ごとのファイルを1つにまとめる</h2>
-<ol><li>名簿・評価項目・基準を入れたファイルを1つ作り、ほかの先生に配る</li><li>それぞれの先生が「ファイルを開く」で開き、担当の分を入れて「別名で保存」する(例: 2年_技術_1組2組.json)</li><li>まとめる先生が、もとのデータを開いた状態で、集めたファイルを下のボタンからまとめて選ぶ</li></ol>
+<ol><li>名簿・評価項目・基準を入れたファイルを1つ作り、ほかの先生に配る</li><li>それぞれの先生が「ファイルを開く」で開き、担当の分を入れて「別名で保存」する(例: 2年_技術_1組2組.seiseki)</li><li>まとめる先生が、もとのデータを開いた状態で、集めたファイルを下のボタンからまとめて選ぶ</li></ol>
 <p><button class="primary" data-act="mgPick"${ready ? '' : ' disabled'}>集めたファイルを選ぶ(いくつでも)</button> <span class="note">${ready ? '入れる前に、何が入るかを確かめられます。' : '先に、もとになるデータを開いてください。'}</span></p></section>`;
   const p = mergePlan(), out = p.data, rejected = [...mergeState.bad, ...p.rejected];
   const list = a => `<ul class="list">${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;

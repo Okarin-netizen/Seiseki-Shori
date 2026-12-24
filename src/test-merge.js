@@ -116,7 +116,7 @@ const { chromium } = require('playwright');
   await main.click('[data-act=pasteRead]'); await main.click('[data-act=impRun]');
   await main.fill('#subject', '技術'); await main.press('#subject', 'Tab'); await main.waitForTimeout(50);
   await main.click('[data-tab=scores]'); await main.fill('#testName', '中間'); await main.fill('#testMax-v1', '50'); await main.click('[data-act=testAdd]');
-  const handout = await save(main, 'もと.json');
+  const handout = await save(main, 'もと.seiseki');
 
   // 2人の先生が、別のパソコンで自分のクラスを入れる。1か所だけ食い違わせる
   const teacher = async (name, rows) => {
@@ -125,7 +125,7 @@ const { chromium } = require('playwright');
     for (const [who, v] of rows) await fill(page, who, 0, v);
     const to = await save(page, name); await page.context().close(); return to;
   };
-  const fa = await teacher('1組の先生.json', [['見本 一郎', '40'], ['見本 二郎', '0']]);
+  const fa = await teacher('1組の先生.seiseki', [['見本 一郎', '40'], ['見本 二郎', '0']]);
   const fb = await teacher('2組の先生.json', [['見本 三郎', '30'], ['見本 四郎', '免'], ['見本 二郎', '12']]);
   const broken = path.join(tmp, 'こわれた.json'); fs.writeFileSync(broken, '{"a":1}');
 
