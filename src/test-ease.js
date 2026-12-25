@@ -113,6 +113,15 @@ const openFold = require('./test-open.js');
   await page.waitForSelector('[data-act=scRun]'); assert.strictEqual(await page.evaluate(() => scorePlan().use.length), 2);
 
   for (const t of ['settings', 'roster', 'check', 'result', 'data']) { await tab(t); assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '横にはみ出す: ' + t); }
+  // 字は日本語のフォントで出る(中国語の字形にならない)
+  await tab('attend'); await page.selectOption('#classSel', { label: '1組' });
+  const cdp = await ctx.newCDPSession(page); await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument');
+  for (const s of ['h1', '#tabs button', '#main h2', '#main .note', '#grid .who', '#grid td.who', 'button.att[data-m="欠"]', '#btnSave']) {
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: s });
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+    assert(fonts.length && fonts.every(f => /BIZ UD|Meiryo|メイリオ|Hiragino|Yu Gothic|Noto Sans (CJK )?JP|IPA|MS P/.test(f.familyName)), `${s} が日本語のフォントでない: ${fonts.map(f => f.familyName)}`);
+  }
   assert.deepStrictEqual(errors, []);
   console.log('使いやすさのテスト OK 写真:', tmp);
   await browser.close();
