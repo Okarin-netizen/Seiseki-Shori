@@ -309,6 +309,28 @@ function noFromSid(sid, grade, klass) {
 const isAway = student => !!(student.moved || student.off);
 const isOut = student => !!(student.skip || isAway(student));
 
+/* ---------- 授業の出欠 ----------
+   授業の日は学級ごとに c.lessons = [{ id, date: '2026-05-10', koma: 校時(0は決めない), term }]。
+   生徒の印は s.attend = { 授業の id: 印 }。印がなければ「参加」。評価の計算には使わない */
+const ATTEND = { 欠: '欠席', 公: '公欠', 停: '出席停止', 外: '対象外' };
+const lessonOrder = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.koma - b.koma);
+const lessonText = l => `${Number(l.date.slice(5, 7))}/${Number(l.date.slice(8))}${l.koma ? ` ${l.koma}校時` : ''}`;
+const lessonsOf = (c, terms) => (c.lessons || []).filter(l => terms.includes(l.term)).sort(lessonOrder);
+/* total は「対象外」(転入前など)を除いた授業の数。before は、組が変わる前の学級で付いた印の数 */
+function attendStats(student, c, classes, terms) {
+  const marks = student.attend || {}, list = lessonsOf(c, terms), r = { total: 0, here: 0, 欠: 0, 公: 0, 停: 0, 外: 0, before: { 欠: 0, 公: 0, 停: 0, 外: 0 } };
+  for (const l of list) { if (ATTEND[marks[l.id]]) r[marks[l.id]]++; else r.here++; }
+  r.total = list.length - r.外;
+  for (const o of classes) if (o !== c) for (const l of lessonsOf(o, terms)) if (ATTEND[marks[l.id]]) r.before[marks[l.id]]++;
+  return r;
+}
+/* 「欠席3・公欠1(授業20回)」。欠席などがなければ '' */
+function attendText(r) {
+  const words = o => ['欠', '公', '停'].filter(k => o[k]).map(k => `${ATTEND[k]}${o[k]}`).join('・');
+  const now = words(r), before = words(r.before);
+  return [now && `${now}(授業${r.total}回)`, before && `前の学級で${before}`].filter(Boolean).join('、');
+}
+
 /* 特別支援学級らしい名前か。違うときは画面で印を付け直せる */
 const isSupportName = name => /支援|特支|知的|情緒|自閉|肢体|病弱|弱視|難聴|言語/.test(name);
 

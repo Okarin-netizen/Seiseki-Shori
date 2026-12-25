@@ -149,6 +149,14 @@ input.score:hover{border-color:var(--rule2)}input.score:focus{border-color:var(-
 #grid .end{border-right:2px solid var(--rule2)}
 #grid td.g{white-space:nowrap}#grid .rate{display:inline;margin-left:5px;font-size:12px}
 #grid tr:focus-within td.who{background:var(--accbg);font-weight:700}
+/* 出欠のマス */
+.attend{margin-bottom:10px}
+#grid.attend thead th{text-align:center;padding:2px 4px;line-height:1.25;height:38px;white-space:nowrap}#grid.attend thead th .note{font-size:11px;font-weight:400}
+#grid.attend td.cnt{padding:0 8px;min-width:3.4em}#grid.attend td.cnt.end,#grid.attend th.end{border-right:2px solid var(--rule2)}
+#grid.attend td.at{padding:0}
+button.att{display:block;width:100%;min-width:38px;height:27px;border:0;border-radius:0;background:transparent;padding:0;font-weight:700}
+button.att:hover{background:var(--accbg)}button.att:focus{outline:2px solid var(--acc);outline-offset:-2px}
+button.att[data-m="欠"]{background:var(--lo);color:var(--loink)}button.att[data-m="公"],button.att[data-m="停"]{background:var(--hi);color:var(--hiink)}button.att[data-m="外"]{background:#e9edf1;color:var(--sub);font-weight:400}
 td.why{white-space:normal;min-width:232px;max-width:232px}td.why .tag{margin-top:4px}
 td.memo{white-space:nowrap}td.memo input{width:9em}
 td.acts{white-space:nowrap}
@@ -176,7 +184,7 @@ footer{padding:14px;text-align:center}
 <body>
 <header>
   <div class="bar">
-    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.18.0)</span></h1>
+    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.19.0)</span></h1>
     <label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
     <label>教科 <input id="subject" size="6" placeholder="例: 数学"></label></div>
@@ -195,9 +203,10 @@ footer{padding:14px;text-align:center}
 </header>
 <main id="main"></main>
 <footer class="note">
-<div>ver 0.18.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.19.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary>更新履歴</summary>
 <table>
+<tr><td>ver 0.19.0</td><td>2026-12-25</td><td>授業の出欠を入れられるように(「出欠」)。授業の日を足すと全員が参加になり、欠席・公欠・出席停止の生徒だけマスを押して印を付ける。生徒ごとの回数を自動で数え、「4 要確認」「1人分の内訳」と CSV にも出す。転入前などは「対象外」にして回数から外せる。出欠は評価の計算には使わない。先生ごとのファイルをまとめるときは、出欠も一緒にまとめる</td></tr>
 <tr><td>ver 0.18.0</td><td>2026-12-24</td><td>使ってみて気になった8件を修正。名簿を読むと「この内容で取り込む」がいつも画面に見える。点を入れ始めると、評価項目の欄が自動でたたまれる。まだ点が入っていないクラスは、要確認の人数に入れず、クラスの名前で知らせる。得点を貼り付けるとき、入れられない値がどれかを先に出し、「欠」は「免」として入れるかを聞く。結果の注意は、人数が多いときに人数でまとめる。「データと控え」の説明と、名簿を読み込んだあとの読み込み欄はたたんだ。見本の生徒に学籍番号を付け、評定が5から1まで出るようにした</td></tr>
 <tr><td>ver 0.17.0</td><td>2026-12-24</td><td>画面の見た目を、教務手帳に合わせて作り直し。上の帯に年度・学年・教科の札、その下に見出し札を並べ、項目ごとの囲みをやめて罫線で分けた。得点の表は1画面に入る人数が増え、5人ごとに太い線が入る。赤は、確かめる所と消すボタンだけに使う。計算と保存ファイルの形は変わらない</td></tr>
 <tr><td>ver 0.16.0</td><td>2026-12-24</td><td>保存ファイルにパスワードを付けられるように。初めて保存するときと「別名で保存」のときに、付けるか付けないかを選ぶ。付けたファイルは暗号化され、このアプリでパスワードを入れないと開けない。パスワードを忘れると開けなくなる。先生ごとのファイルをまとめるときも使える。前の版のファイルもそのまま開ける</td></tr>
@@ -232,6 +241,9 @@ footer{padding:14px;text-align:center}
 </script>
 <script id="lock">
 //@@LOCK
+</script>
+<script id="attend">
+//@@ATTEND
 </script>
 <script id="report">
 //@@REPORT
