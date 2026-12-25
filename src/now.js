@@ -52,36 +52,45 @@ function stateWord(s) {
   return { none: 'まだ', doing: at && at.n ? `入力中 ${at.n}/${at.total}人` : `入力中(まだの項目 ${s.open.length}件)`, gap: `空き${s.gaps}か所`, full: `確かめる生徒 ${s.left}人`, done: '済み' }[s.kind];
 }
 
+/* 「いまここ」に出すこと { text, button, aside: 小さく添える言葉, bad: 赤, stick: 目立たせる }。出さないときは null。
+   コピーの直後、打ち間違い、足りない準備、点の進み具合の順に見て、最初に当てはまったものを出す */
 function nowState() {
-  if (copied) {
-    const next = data.classes.find(c => c.id === copied.next);
-    return { stick: true, text: `${copied.rows}行をコピーしました。校務の表で1人目(${copied.first})のマスを選び、貼り付けます。終わったら「ファイルに保存」`, button: next ? `<button class="next" data-act="nextClass" data-id="${next.id}">次のクラス(${esc(next.name)})へ</button>` : '' };
-  }
+  if (copied) return nowCopied();
   if (!data.classes.length || (tab === 'roster' && importState) || (tab === 'scores' && scoreImport)) return null;
   const bad = badCells()[0];
   if (bad && tab !== 'scores') return { bad: true, text: `まだ入っていない点があります: ${badTitle(bad)}に「${bad.text}」`, button: '<button class="next" data-act="badGo">打ち直す</button>' };
-  const checking = tab === 'check' || tab === 'result', isTerm = isTermKey(period), name = periodLabel(period);
+  const checking = tab === 'check' || tab === 'result';
   if (checking && noPoints() && !(tab === 'check' && checkList().length)) return null;
   const got = imported ? `${imported}人を取り込みました。` : '';
-  if (!shownItems().length) {
-    if (!isTerm) return { text: `${name}に使うテストや提出物が、まだありません。上の「期間」で学期を選ぶと足せます` };
-    if (tab === 'scores') return { text: 'テストや提出物を1つ足すと、点を入れる表が出ます' };
-    return { text: `${got || `${allStudents(data).length}人の名簿が入っています。`}次は、テストや提出物を足して点を入れます`, button: goButton('scores') };
-  }
+  if (!shownItems().length) return nowNoItems(got);
   const empty = emptyTerms();
-  if (empty.length) return { text: `${name}は途中の結果です。${empty.map(t => periodLabel(String(t))).join('・')}の点がまだありません` };
+  if (empty.length) return { text: `${periodLabel(period)}は途中の結果です。${termsText(empty)}の点がまだありません` };
   const list = liveClasses(viewClasses()).filter(c => c.students.length).map(classState);
-  if (!list.length) return null;
-  const go = to => (to === tab ? '' : goButton(to));
-  if (list.length > 1) {
-    const to = list.some(s => s.kind === 'none' || s.kind === 'doing') ? 'scores' : list.some(s => s.kind !== 'done') ? 'check' : 'result';
-    return { text: got + list.map(s => `${s.c.name} ${stateWord(s)}`).join('、'), button: go(to) };
-  }
-  const s = list[0], who = got + s.c.name;
-  if (s.kind === 'none') return tab === 'scores' ? { text: `${who}の点を入れます。点を打って Enter を押すと、次の生徒へ進みます` } : { text: `${who}は、まだ点が入っていません`, button: go('scores') };
-  if (s.kind === 'doing') return { text: `${who}の点を入れています。${openText(s.open)}`, aside: tab === 'scores' ? '全員入れると、次は「3 要確認」です' : '', button: go('scores') };
-  if (s.kind === 'done') return { text: `${who}は確かめ終わりました。校務に貼れます`, button: go('result') };
-  return { text: `${who}は${s.kind === 'gap' ? `、あと${s.gaps}か所が空いています(${openText(s.open)})` : '全員入りました'}。確かめる生徒が${s.left}人います`, button: go('check') };
+  return !list.length ? null : list.length > 1 ? nowClasses(list, got) : nowClass(list[0], got);
+}
+function nowCopied() {
+  const next = data.classes.find(c => c.id === copied.next);
+  return { stick: true, text: `${copied.rows}行をコピーしました。校務の表で1人目(${copied.first})のマスを選び、貼り付けます。終わったら「ファイルに保存」`, button: next ? `<button class="next" data-act="nextClass" data-id="${next.id}">次のクラス(${esc(next.name)})へ</button>` : '' };
+}
+function nowNoItems(got) {
+  if (!isTermKey(period)) return { text: `${periodLabel(period)}に使うテストや提出物が、まだありません。上の「期間」で学期を選ぶと足せます` };
+  if (tab === 'scores') return { text: 'テストや提出物を1つ足すと、点を入れる表が出ます' };
+  return { text: `${got || `${allStudents(data).length}人の名簿が入っています。`}次は、テストや提出物を足して点を入れます`, button: goButton('scores') };
+}
+/* 今いる画面へのボタンは出さない */
+const goElsewhere = to => (to === tab ? '' : goButton(to));
+/* 全クラスを見ているとき */
+function nowClasses(list, got) {
+  const to = list.some(s => s.kind === 'none' || s.kind === 'doing') ? 'scores' : list.some(s => s.kind !== 'done') ? 'check' : 'result';
+  return { text: got + list.map(s => `${s.c.name} ${stateWord(s)}`).join('、'), button: goElsewhere(to) };
+}
+/* 1つのクラスを見ているとき */
+function nowClass(s, got) {
+  const who = got + s.c.name;
+  if (s.kind === 'none') return tab === 'scores' ? { text: `${who}の点を入れます。点を打って Enter を押すと、次の生徒へ進みます` } : { text: `${who}は、まだ点が入っていません`, button: goButton('scores') };
+  if (s.kind === 'doing') return { text: `${who}の点を入れています。${openText(s.open)}`, aside: tab === 'scores' ? '全員入れると、次は「3 要確認」です' : '', button: goElsewhere('scores') };
+  if (s.kind === 'done') return { text: `${who}は確かめ終わりました。校務に貼れます`, button: goElsewhere('result') };
+  return { text: `${who}は${s.kind === 'gap' ? `、あと${s.gaps}か所が空いています(${openText(s.open)})` : '全員入りました'}。確かめる生徒が${s.left}人います`, button: goElsewhere('check') };
 }
 function showNow() {
   const s = nowState(), box = $('#now');

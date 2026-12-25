@@ -8,4 +8,4 @@ const PARTS = {
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 const build = () => Object.entries(PARTS).reduce((html, [mark, files]) => html.replace(`//@@${mark}`, () => files.map(read).join('\n')), read('template.html'));
 if (require.main === module) fs.writeFileSync(path.join(__dirname, '..', 'index.html'), build());
-module.exports = build;
+module.exports = Object.assign(build, { files: Object.values(PARTS).flat() });

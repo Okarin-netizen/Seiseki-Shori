@@ -47,78 +47,109 @@ document.addEventListener('focusin', e => {
   });
 });
 
-document.addEventListener('change', e => {
-  const el = e.target;
-  copied = null;
-  if (el.classList.contains('score')) {
-    /* Tab やクリックで離れたときも、打ち間違えたマスに戻す(ボタンなどを押したときは、そのまま) */
-    if (!typeScore(el)) whenReleased(() => {
-      const a = document.activeElement;
-      if (el.isConnected && a !== el && (a === document.body || a.classList.contains('score'))) { el.focus(); el.select(); }
-    });
-    return;
-  }
-  if (el.id === 'subject') { data.subject = el.value; changed(); whenReleased(render); return; }
-  if (el.id === 'year') {
+/* ---------- 入力欄が変わったとき ---------- */
+/* ファイルを選んだとき。同じファイルをもう一度選べるように、読んだあとで空にする */
+const takeFiles = read => el => { if (el.files.length) read(el.files).finally(() => { el.value = ''; }); };
+/* 画面の上の欄と、ファイルを選ぶ欄(id ごと) */
+const fieldChanges = {
+  subject: el => { data.subject = el.value; changed(); whenReleased(render); },
+  year: el => {
     const y = el.value.trim();
-    if (y && !/^\d{4}$/.test(y)) { toast('年度は西暦4けたで入れてください(例: 2026)。'); render(); return; }
-    data.year = y; changed(); render(); return;
-  }
-  if (el.id === 'grade') { if (isAll()) classId = 'all'; data.grade = el.value; changed(); render(); return; }
-  if (el.id === 'classSel') { classId = el.value; autosave(); render(); return; }
-  if (el.id === 'periodSel') { period = el.value; autosave(); render(); return; }
-  if (el.id === 'rosterFile' && el.files[0]) { readRosterFile(el.files[0]).finally(() => { el.value = ''; }); return; }
-  if (el.id === 'scoreFile' && el.files[0]) {
-    const f = el.files[0];
-    readTableFile(f, rows => startScores(rows, f.name), badFile(() => { scoreImport = null; }), 'Excel で開いて得点の表に貼').finally(() => { el.value = ''; });
-    return;
-  }
-  if (el.id === 'mergeFiles' && el.files.length) { readMergeFiles([...el.files]).finally(() => { el.value = ''; }); return; }
-  if (el.id === 'fileOpen' && el.files[0]) {
-    openData(el.files[0], null).finally(() => { el.value = ''; });
-    return;
-  }
-  const fn = changeActions[el.dataset.act];
-  if (!fn) return;
-  if (/^imp/.test(el.dataset.act) && $('[data-fold=cols]')) folds.cols = $('[data-fold=cols]').open;
-  if (fn(el) !== 'view') changed();
-  /* Tab キーで次の欄へ移れるように、描き直しは後で行い、位置を戻す */
-  whenReleased(() => {
-    const a = document.activeElement, key = a && a.dataset && a.dataset.act;
-    const score = a && a.classList.contains('score') ? `input.score[data-id="${a.dataset.id}"][data-item="${a.dataset.item}"]` : '';
-    const same = key ? [...document.querySelectorAll(`[data-act="${key}"]`)].indexOf(a) : -1;
+    if (y && !/^\d{4}$/.test(y)) toast('年度は西暦4けたで入れてください(例: 2026)。'); else { data.year = y; changed(); }
     render();
-    if (same >= 0) { const n = document.querySelectorAll(`[data-act="${key}"]`)[same]; if (n) n.focus(); }
-    if (score && $(score)) $(score).focus();
+  },
+  grade: el => { if (isAll()) classId = 'all'; data.grade = el.value; changed(); render(); },
+  classSel: el => { classId = el.value; autosave(); render(); },
+  periodSel: el => { period = el.value; autosave(); render(); },
+  rosterFile: takeFiles(([f]) => readRosterFile(f)),
+  scoreFile: takeFiles(([f]) => readTableFile(f, rows => startScores(rows, f.name), badFile(() => { scoreImport = null; }), 'Excel で開いて得点の表に貼')),
+  mergeFiles: takeFiles(files => readMergeFiles([...files])),
+  fileOpen: takeFiles(([f]) => openData(f, null))
+};
+/* 点のマス。Tab やクリックで離れたときも、打ち間違えたマスに戻す(ボタンなどを押したときは、そのまま) */
+function scoreChanged(el) {
+  if (typeScore(el)) return;
+  whenReleased(() => {
+    const a = document.activeElement;
+    if (el.isConnected && a !== el && (a === document.body || a.classList.contains('score'))) { el.focus(); el.select(); }
   });
+}
+/* 描き直しても、Tab キーで移った先の欄を選んだままにする */
+function renderKeepingFocus() {
+  const a = document.activeElement, key = a && a.dataset && a.dataset.act;
+  const score = a && a.classList.contains('score') ? `input.score[data-id="${a.dataset.id}"][data-item="${a.dataset.item}"]` : '';
+  const same = key ? [...document.querySelectorAll(`[data-act="${key}"]`)].indexOf(a) : -1;
+  render();
+  if (same >= 0) { const n = document.querySelectorAll(`[data-act="${key}"]`)[same]; if (n) n.focus(); }
+  if (score && $(score)) $(score).focus();
+}
+document.addEventListener('change', e => {
+  const el = e.target, act = el.dataset.act;
+  copied = null;
+  if (el.classList.contains('score')) return scoreChanged(el);
+  if (fieldChanges[el.id]) return fieldChanges[el.id](el);
+  if (!changeActions[act]) return;
+  if (/^imp/.test(act) && $('[data-fold=cols]')) folds.cols = $('[data-fold=cols]').open;
+  if (changeActions[act](el) !== 'view') changed();
+  whenReleased(renderKeepingFocus);
 });
 
+/* ---------- キー ---------- */
+const cellAtGrid = (row, col) => $(`input.score[data-r="${row}"][data-c="${col}"]`);
 document.addEventListener('keydown', e => {
   const el = e.target;
   if (el.classList.contains('att')) return attendKey(e);
   if (e.isComposing) return;
   if (e.key === 'Enter' && /^test(Name|Max-)/.test(el.id)) { e.preventDefault(); $('[data-act=testAdd]').click(); return; }
-  if (!el.classList.contains('score')) return;
-  const wrong = badOf({ id: el.dataset.id }, el.dataset.item);
-  if (e.key === 'Escape') { dropBad(el.dataset.id, el.dataset.item); refreshRow(findStudent(el.dataset.id)); refreshNotes(); el.select(); return; }
-  if (wrong && e.key.startsWith('Arrow')) return; // 打ち間違えたマスの中では、字を直すために使う
+  if (el.classList.contains('score')) scoreKey(e, el);
+});
+function scoreKey(e, el) {
+  const { id, item } = el.dataset, isWrong = () => !!badOf({ id }, item);
+  if (e.key === 'Escape') { dropBad(id, item); refreshRow(findStudent(id)); refreshNotes(); el.select(); return; }
+  if (isWrong() && e.key.startsWith('Arrow')) return; // 打ち間違えたマスの中では、字を直すために使う
   const enter = e.key === 'Enter';
   /* Alt+← は「前のページへ戻る」なので、ほかのキーと一緒に押した矢印はブラウザに任せる */
   if (!enter && (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)) return;
-  const move = { Enter: [e.shiftKey ? -1 : 1, 0], ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] }[e.key];
+  const move = enter ? [e.shiftKey ? -1 : 1, 0] : ARROWS[e.key];
   if (!move) return;
   e.preventDefault();
   const r = Number(el.dataset.r), c = Number(el.dataset.c);
-  const cellIn = (row, col) => $(`input.score[data-r="${row}"][data-c="${col}"]`);
-  let next = cellIn(r + move[0], c + move[1]);
+  let next = cellAtGrid(r + move[0], c + move[1]);
   /* Enter は、下の端から次の列のいちばん上へ続ける(Shift+Enter は逆向き)。矢印は表の端で止まる */
-  if (!next && enter) next = move[0] > 0 ? cellIn(0, c + 1) : cellIn(document.querySelectorAll('#grid tr[data-row]').length - 1, c - 1);
+  if (!next && enter) next = move[0] > 0 ? cellAtGrid(0, c + 1) : cellAtGrid(document.querySelectorAll('#grid tr[data-row]').length - 1, c - 1);
   padGrid();
   el.blur(); // 入れた点をここで確定する
-  const to = badOf({ id: el.dataset.id }, el.dataset.item) || !next ? el : next;
+  const to = isWrong() || !next ? el : next;
   to.focus(); to.select();
-});
+}
 
+/* ---------- 得点の表への貼り付け ---------- */
+const PASTE_ERRORS_SHOWN = 5;
+/* 貼る表の中身を1マスずつ確かめ、変わる所と入れられない値を集める。まだ何も入れない */
+function planPaste(lines, el, asExempt) {
+  const plan = { errors: [], changes: [], overwrite: 0 }, top = Number(el.dataset.r), left = Number(el.dataset.c);
+  let outside = 0;
+  lines.forEach((line, dr) => line.forEach((value, dc) => {
+    const cell = cellAtGrid(top + dr, left + dc);
+    if (!cell) { if (value.trim()) outside++; return; }
+    const st = findStudent(cell.dataset.id), { item } = cell.dataset, before = st.scores[item];
+    const copy = { scores: { ...st.scores } };
+    const err = setScore(copy, item, asExempt && isAbsentWord(value) ? '免' : value);
+    if (err) { plan.errors.push(`${fullName(st)}・${itemById(item).name}: ${err}`); return; }
+    const after = copy.scores[item];
+    if (after === before) return;
+    if (before !== undefined) plan.overwrite++;
+    plan.changes.push({ id: st.id, item, before, after });
+  }));
+  if (outside) plan.errors.push(`表からはみ出した値が${outside}個あります`);
+  return plan;
+}
+function confirmPaste({ errors, overwrite }) {
+  if (!overwrite && !errors.length) return true;
+  const more = errors.length > PASTE_ERRORS_SHOWN ? `\n・ほか${errors.length - PASTE_ERRORS_SHOWN}件` : '';
+  const wrong = errors.length ? `入れられない値が${errors.length}件あります。列や行がずれていないか確かめてください。\n\n${errors.slice(0, PASTE_ERRORS_SHOWN).map(x => '・' + x).join('\n')}${more}\n` : '';
+  return confirm(`${overwrite ? `入力済みの${overwrite}か所を書き換えます。` : ''}${wrong}\n貼り付けますか?`);
+}
 document.addEventListener('paste', e => {
   const el = e.target;
   if (!el.classList.contains('score')) return;
@@ -126,26 +157,11 @@ document.addEventListener('paste', e => {
   if (!/[\t\n]/.test(text)) return;
   e.preventDefault();
   const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map(l => l.split('\t'));
-  const errors = [], changes = [];
   /* 「欠」を「免」と読むかは、先生に聞いてから決める */
-  const absent = lines.flat().filter(v => /^欠席?$/.test(v.trim())).length;
+  const absent = lines.flat().filter(isAbsentWord).length;
   const asExempt = absent > 0 && confirm(`「欠」が${absent}か所あります。「免」(満点からも外す)として入れますか?\n\nOK: 「免」を入れる\nキャンセル: 「欠」の所には何も入れない`);
-  let outside = 0, overwrite = 0;
-  lines.forEach((line, dr) => line.forEach((value, dc) => {
-    const cell = document.querySelector(`input.score[data-r="${Number(el.dataset.r) + dr}"][data-c="${Number(el.dataset.c) + dc}"]`);
-    if (!cell) { if (value.trim()) outside++; return; }
-    const st = findStudent(cell.dataset.id), item = cell.dataset.item;
-    const before = st.scores[item];
-    const trial = { scores: { ...st.scores } };
-    const err = setScore(trial, item, asExempt && /^欠席?$/.test(value.trim()) ? '免' : value);
-    if (err) { errors.push(`${fullName(st)}・${data.items.find(i => i.id === item).name}: ${err}`); return; }
-    const after = trial.scores[item];
-    if (after === before) return;
-    if (before !== undefined) overwrite++;
-    changes.push({ id: st.id, item, before, after });
-  }));
-  if (outside) errors.push(`表からはみ出した値が${outside}個あります`);
-  if ((overwrite || errors.length) && !confirm(`${overwrite ? `入力済みの${overwrite}か所を書き換えます。` : ''}${errors.length ? `入れられない値が${errors.length}件あります。列や行がずれていないか確かめてください。\n\n${errors.slice(0, 5).map(x => '・' + x).join('\n')}${errors.length > 5 ? `\n・ほか${errors.length - 5}件` : ''}\n` : ''}\n貼り付けますか?`)) return;
+  const plan = planPaste(lines, el, asExempt), { changes, errors } = plan;
+  if (!confirmPaste(plan)) return;
   /* 戻すのは表の上の「貼り付けを元に戻す」。控えだけ残す */
   guard('得点の貼り付け', () => {
     for (const c of changes) putScore(findStudent(c.id), c.item, c.after);

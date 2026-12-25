@@ -7,32 +7,41 @@ const OPEN_TYPES = [{ description: '成績データ', accept: { [FILE_MIME]: [FI
 const baseName = name => name.replace(/\.(json|seiseki)$/i, '');
 const fileLabel = (...rest) => [...(titleParts(data).length ? titleParts(data) : ['成績']), ...rest].join('_').replace(/[\\/:*?"<>|]/g, '_');
 const suggestedName = () => fileLabel(today()) + FILE_EXT;
-async function saveFile(asNew) {
-  const blank = [['year', '年度'], ['grade', '学年'], ['subject', '教科']].filter(([k]) => !data[k].trim());
-  if (blank.length && !confirm(`${blank.map(x => x[1]).join('・')}が空欄です。ファイル名に入らないので、他のデータと取り違えるかもしれません。このまま保存しますか?`)) return $('#' + blank[0][0]).focus();
-  const id = data.id, old = handles.get(id);
-  let pass = locks.get(id);
-  if (pass === undefined || asNew) {
-    if (!canLock()) { if (!confirm('このブラウザでは、ファイルにパスワードを付けられません。パスワードなしで保存しますか?')) return; pass = ''; }
-    else pass = await askNewPass(pass);
-    if (pass === null) return;
-    if (data.id !== id) return toast('別のデータに変わったので、保存しませんでした。もう一度押してください。');
+/* 使うパスワード。付けないなら ''、やめたら null。同じデータの2回目からは聞かない */
+async function savePass(id, asNew) {
+  const now = locks.get(id);
+  if (now !== undefined && !asNew) return now;
+  if (canLock()) return askNewPass(now);
+  return confirm('このブラウザでは、ファイルにパスワードを付けられません。パスワードなしで保存しますか?') ? '' : null;
+}
+/* 選んだ場所に書く。書いたファイルの名前、使えないときは ''、やめたら null を返す */
+async function writeToPicked(id, text, asNew) {
+  if (!window.showSaveFilePicker) return '';
+  try {
+    const old = handles.get(id);
+    const handle = !asNew && old ? old : await window.showSaveFilePicker({ suggestedName: fileName ? baseName(fileName) + FILE_EXT : suggestedName(), types: SAVE_TYPES });
+    const w = await handle.createWritable();
+    await w.write(text); await w.close();
+    handles.set(id, handle);
+    return handle.name;
+  } catch (e) {
+    if (e.name === 'AbortError') return null;
+    handles.delete(id);
+    return '';
   }
+}
+async function saveFile(asNew) {
+  const blank = DATA_KEYS.filter(([k]) => !data[k].trim());
+  if (blank.length && !confirm(`${blank.map(x => x[1]).join('・')}が空欄です。ファイル名に入らないので、他のデータと取り違えるかもしれません。このまま保存しますか?`)) return $('#' + blank[0][0]).focus();
+  const id = data.id, pass = await savePass(id, asNew);
+  if (pass === null) return;
+  if (data.id !== id) return toast('別のデータに変わったので、保存しませんでした。もう一度押してください。');
   const json = JSON.stringify(data);
-  let name = '', text = json;
+  let text = json;
   /* 暗号化できなかったときに、パスワードなしのまま書き出さない */
   if (pass) try { text = await lockText(json, pass); } catch (e) { return toast('パスワードを付けられなかったので、保存しませんでした。'); }
-  if (window.showSaveFilePicker) {
-    try {
-      const handle = !asNew && old ? old : await window.showSaveFilePicker({ suggestedName: fileName ? baseName(fileName) + FILE_EXT : suggestedName(), types: SAVE_TYPES });
-      const w = await handle.createWritable();
-      await w.write(text); await w.close();
-      handles.set(id, handle); name = handle.name;
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-      handles.delete(id);
-    }
-  }
+  let name = await writeToPicked(id, text, asNew);
+  if (name === null) return;
   if (!name) { name = suggestedName(); download(name, text, FILE_MIME); }
   locks.set(id, pass); if (pass) knownPass.add(pass);
   if (data.id === id) { fileName = name; unsaved = json !== JSON.stringify(data); autosave(); }

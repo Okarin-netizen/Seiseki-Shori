@@ -53,9 +53,9 @@ function normalizeSettings(raw) {
 function normalizePointCuts(raw) {
   const out = {};
   for (const [key, value] of Object.entries(raw)) {
-    const isPeriod = ['1', '2', '3', 'year', 'report'].includes(key), period = isPeriod ? key : '1';
+    const isPeriod = ['1', '2', '3', 'year', 'report'].includes(key), slot = isPeriod ? key : '1';
     for (const [vp, byScale] of Object.entries(isPeriod ? value : { [key]: value })) {
-      const target = out[period] || (out[period] = {});
+      const target = out[slot] || (out[slot] = {});
       target[vp] = Object.fromEntries(Object.entries(byScale).map(([k, a]) => [k, okNums(a)]));
     }
   }

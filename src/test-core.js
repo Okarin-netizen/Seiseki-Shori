@@ -133,6 +133,8 @@ assert(!C.sameData(book('x', '1年', 's1'), book('x', '2年', 's1'))); assert(!C
 console.log('計算のテスト OK');
 const html = fs.readFileSync(index, 'utf8');
 assert.strictEqual(html, require('./build.js')(), 'index.html が古い。node src/build.js を流す');
+const parts = fs.readdirSync(__dirname).filter(f => f.endsWith('.js') && f !== 'build.js' && !/^test/.test(f));
+assert.deepStrictEqual([...require('./build.js').files].sort(), parts.sort(), '新しい部品は、build.js の PARTS に足す');
 const vers = [...html.matchAll(/ver (\d+\.\d+\.\d+)/g)].map(m => m[1]);
 assert(vers[0] === vers[1] && vers[1] === vers[2], '見出し・下の表記・更新履歴の版がそろっていない'); assert(html.includes('MIT License'));
 assert(/<meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*connect-src 'none'/.test(html));

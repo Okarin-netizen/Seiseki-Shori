@@ -8,8 +8,8 @@
 - 配るのは `index.html` 1つ。外へ通信しない(CSP)。外の部品を読み込まない
 - 実在の生徒の情報を、リポジトリ・PR・テストに入れない。見本は架空の名前だけ
 - 評価と評定は先生が決める。アプリは案を出し、迷う所は「要確認」に出す
-- 前の版の保存ファイルとブラウザの控えを読めるままにする(`normalize` と、`ui.js` の最後にある引き継ぎ)
-- 控えの名前(`store.js` の `seiseki-…`)を変えない。生徒や得点がまとめて消える操作を足したら、`GUARDED` に入れて「元に戻す」を効かせる
+- 前の版の保存ファイルとブラウザの控えを読めるままにする(`data.js` の `normalize` と、`start.js` の引き継ぎ)
+- 控えの名前(`store.js` の `seiseki-…`)を変えない。生徒や得点がまとめて消える操作を足したら、`actions.js` の `GUARDED` に入れて「元に戻す」を効かせる
 - パスワードはメモリにだけ持つ(ファイルにも控えにも書かない)。暗号化に失敗したら、パスワードなしで保存せずに止める。前の版のパスワードつきファイルを開けるままにする(`lock.js` の `version`)
 - 得点率の表示は切り捨て(`rateText`)。四捨五入にすると、表示と評価が食い違う
 - 機能はシンプルに保つ
@@ -17,7 +17,14 @@
 
 ## ファイル
 
-- `src/core.js` … 計算(画面を使わない) / `src/xlsx.js` … Excel の名簿 / `src/store.js` … ブラウザの控え / `src/ui.js` … 画面と操作 / `src/now.js` … 札の下の「いまここ」の1行と、クラスごとの点の入り具合(「入力中」の数え方) / `src/report.js` … 「4 結果」の分布・1人分の内訳・成績一覧・照らし合わせ / `src/attend.js` … 授業の出欠 / `src/lock.js` … 保存ファイルのパスワード(暗号化と、聞く画面) / `src/merge.js` … 先生ごとのファイルをまとめる(計算と画面)
+つなぐ順番は `src/build.js` の `PARTS`。ファイルを足したら、ここにも足す。
+
+- 計算(画面を使わない): `core.js` … 評価・評定・名簿・照らし合わせ / `xlsx.js` … Excel の名簿 / `merge.js` … 先生ごとのファイルをまとめる(後ろの半分は、その画面)
+- データと保存: `data.js` … データの形と `normalize` / `store.js` … ブラウザの控え / `book.js` … 自動保存・「元に戻す」・ほかのタブ / `file.js` … ファイルに保存・開く / `lock.js` … パスワード
+- 画面の土台: `state.js` … 今の状態と、どの画面でも使う小さな関数 / `screen.js` … 枠と描き直し / `now.js` … 「いまここ」の1行と、「入力中」の数え方 / `events.js` … クリック・入力・キー・貼り付け / `actions.js` … 操作の表 / `start.js` … 開いたとき
+- 画面ごと: `roster.js` … 1 名簿 / `import.js` … 名簿の読み込み / `exchange.js` … 交流学級 / `scores.js` … 2 得点 / `score-import.js` … 採点結果の取り込み / `check.js` … 3 要確認 / `transfer.js` … 4 結果の転記と CSV / `report.js` … 4 結果の分布・内訳・一覧・照らし合わせ / `attend.js` … 出欠 / `settings.js` … 基準の設定 / `data-view.js` … データと控え / `sample.js` … 見本
+- ボタンや入力欄(`data-act`)の操作は、その画面のファイルの最後の `…Clicks`・`…Changes` に書く
+- 選ぶ欄は `options`、CSV は `toCsv`、文字の比べ方は `plainText`、名前の順は `compareNames` を使う(同じものを作らない)
 - `src/template.html` … 画面の枠、見た目、更新履歴
 - `index.html` は `node src/build.js` で作る。手で直さない
 

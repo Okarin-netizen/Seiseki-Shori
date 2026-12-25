@@ -4,41 +4,65 @@ let exemptNote = false; /* 打った「欠」を「免」として入れたこ�
 
 function viewScores() {
   if (scoreImport) return viewScoreImport();
-  const s = data.settings, students = viewStudents().filter(x => !x.off);
-  const vpOpts = sel => s.viewpoints.map(v => `<option value="${v.id}"${v.id === sel ? ' selected' : ''}>${esc(v.name)}</option>`).join('');
-  const orphan = data.items.some(i => !s.viewpoints.some(v => v.id === i.vp));
-  const shown = shownItems(), isTerm = isTermKey(period);
-  const otherTerms = [1, 2, 3].filter(t => t <= s.terms && String(t) !== period && data.items.some(i => i.term === t));
-  const termOpts = sel => periodList(s).slice(0, s.terms).map(p => `<option value="${p.key}"${Number(p.key) === sel ? ' selected' : ''}>${p.label}</option>`).join('');
-  const itemRows = shown.map((i, n) => `<tr>${isTerm ? `<td class="acts"><button data-act="itemMove" data-id="${i.id}" data-d="-1" aria-label="上へ"${n ? '' : ' disabled'}>↑</button> <button data-act="itemMove" data-id="${i.id}" data-d="1" aria-label="下へ"${n < shown.length - 1 ? '' : ' disabled'}>↓</button></td>` : ''}<td><input data-act="itemName" data-id="${i.id}" value="${esc(i.name)}"></td><td><select data-act="itemTerm" data-id="${i.id}">${termOpts(i.term)}</select></td><td><select data-act="itemVp" data-id="${i.id}">${vpOpts(i.vp)}</select></td><td><input type="number" min="1" data-act="itemMax" data-id="${i.id}" value="${i.max}"></td><td><input type="number" min="0" step="0.5" data-act="itemWeight" data-id="${i.id}" value="${i.weight}"></td><td class="num">${i.weight > 0 ? Math.round(i.max * i.weight / fullPoints(i.vp) * 100) + '%' : '<span class="note">参考(数えない)</span>'}</td><td><button class="danger" data-act="itemDel" data-id="${i.id}">削除</button></td></tr>`).join('');
-  const itemsTable = `<table class="form"><tr>${isTerm ? '<th>順番</th>' : ''}<th>名前</th><th>学期</th><th>観点</th><th>満点</th><th>重み(ふつうは1)</th><th>観点の中で占める割合</th><th></th></tr>${itemRows}</table>`;
-  const copies = isTerm && otherTerms.length ? `<p>${otherTerms.map(t => `<button data-act="itemCopy" data-t="${t}">${periodLabel(String(t))}の${data.items.filter(i => i.term === t).length}件を写す</button>`).join(' ')} <span class="note">名前・観点・満点・重みだけを写します。点は写しません。</span></p>` : '';
-  const add = !s.viewpoints.length ? `<p>観点がありません。先に観点を足してください。 ${goButton('settings')}</p>`
-    : !isTerm ? '<p class="note">テストや提出物を足すときは、上の「期間」で学期を選んでください。</p>'
-    : `<p class="addrow"><b>テスト・提出物を足す</b> <label>名前 <input id="testName" size="13" placeholder="例: 期末テスト"></label> 満点 ${s.viewpoints.map(v => `<label>${esc(vpShort(s.viewpoints, v.id))} <input type="number" min="1" id="testMax-${v.id}" style="width:4.5em"></label>`).join('')}<button data-act="testAdd"${shown.length ? '' : ' class="primary"'}>足す</button> <span class="note">満点を入れた観点だけ作ります</span> <button class="link" data-act="scPick" title="電子採点システム君の採点表(CSV)か、番号と氏名のある Excel・CSV。入れる前に確かめられます">採点結果のファイルから入れる</button></p>`;
   if (!data.classes.length) return noRoster();
-  const cols = columnsOfItems(), grid = shown.length && s.viewpoints.length && students.length;
-  const opts = sel => cols.map((i, n) => `<option value="${n}"${n === sel ? ' selected' : ''}>${esc(i.name)}</option>`).join('');
-  const top = `<h2>${esc(viewName())}の得点(${periodLabel(period)})</h2>${add}${shown.length ? '' : copies}
-${shown.length ? `<div class="items"><details id="items"${itemsOpen || orphan ? ' open' : ''}${orphan ? '' : ' data-auto'}><summary>足したものを直す・並べ替える(${shown.length}件)</summary>${itemsTable}${copies}
-${orphan ? '<div class="alert bad">観点が決まっていない項目があります。観点を選び直してください。</div>' : ''}</details>
-${grid ? `<details><summary>まとめて「免」にする</summary><p>長く休んだ生徒などの空欄を、一度に「免」(満点から外す)にします。</p>
-<p><select id="exStudent" aria-label="生徒">${students.map(x => `<option value="${x.id}">${esc(fullName(x))}</option>`).join('')}</select> の
- <select id="exFrom" aria-label="始まり">${opts(0)}</select> から <select id="exTo" aria-label="終わり">${opts(cols.length - 1)}</select> までの空欄を <button data-act="exRange">「免」にする</button></p></details>` : ''}</div>` : ''}`;
-  if (!shown.length || !s.viewpoints.length) return `<section>${top}</section>`;
+  const students = viewStudents().filter(x => !x.off), shown = shownItems(), hasVps = data.settings.viewpoints.length > 0;
+  const top = `<h2>${esc(viewName())}の得点(${periodLabel(period)})</h2>${testAddForm(!shown.length)}${shown.length ? '' : itemCopyButtons()}
+${shown.length ? `<div class="items">${itemsEditor(shown)}
+${hasVps && students.length ? exemptRangeForm(students) : ''}</div>` : ''}`;
+  if (!shown.length || !hasVps) return `<section>${top}</section>`;
   if (!students.length) return `<section>${top}<p>${viewStudents().length ? 'この学級の生徒は、全員「授業を受けていない」になっています。変えるときは「1 名簿」で選び直してください。' : 'このクラスには生徒がいません。'}</p></section>`;
-  const lacking = s.viewpoints.some(v => !fullPoints(v.id));
   return `<section>${top}
 ${partialNote()}${missingSetup()}${pasteReport()}<div id="cellNote">${cellNote()}</div>
-<div class="scroll tall"><table id="grid"><thead><tr><th class="who" rowspan="2">${isAll() ? '組 ' : ''}番号 氏名</th>
-${s.viewpoints.map(v => { const n = cols.filter(i => i.vp === v.id).length; return n ? `<th class="end" colspan="${n}">${esc(v.name)}</th>` : ''; }).join('')}<th colspan="${s.viewpoints.length + 1}">評価 <span class="note">${cutsText()}</span> <button class="link" data-act="go" data-to="settings">基準を変える</button></th></tr>
-<tr>${cols.map((i, n) => `<th class="${lastOfVp(cols, n)}">${esc(i.name)}<br><span class="note">${isTerm ? '' : periodLabel(String(i.term)) + ' '}/${i.max}<span data-head="${i.id}">${headText(i)}</span></span></th>`).join('')}
-${s.viewpoints.map(v => `<th><b>${esc(v.name)}</b>${fullPoints(v.id) ? '' : `<br><span class="note">${cols.some(i => i.vp === v.id) ? '参考だけ' : '項目なし'}</span>`}</th>`).join('')}<th><b>評定案</b>${lacking ? `<br><span class="note">${s.viewpoints.length}観点そろうと出ます</span>` : ''}</th></tr></thead>
-${students.map((st, r) => `<tr data-row="${st.id}"><td class="who">${esc(fullName(st))}${stateOf(st).hold ? ' <span class="tag hold">保留</span>' : ''}${st.skip ? ' <span class="tag skip">飛ばす</span>' : ''}${st.moved ? ' <span class="tag skip">転出</span>' : ''}</td>
-${cols.map((i, n) => `<td class="in ${lastOfVp(cols, n)} ${cellClass(st, i.id)}"><input class="score" data-r="${r}" data-c="${n}" data-item="${i.id}" data-id="${st.id}" value="${esc(cellText(st, i.id))}"></td>`).join('')}
-${gradeCells(st)}</tr>`).join('')}
-</table></div>
+${scoreGrid(students)}
 <p class="note legend"><span class="key blank"></span>まだ入っていない <span class="key ex"></span>「免」(満点から外す) <span class="key gN"></span>評価がまだ出ない。点の数字か「免」を打ち、Enter で次の生徒へ、矢印キーで上下左右へ。Excel の表も貼れます。</p></section>`;
+}
+/* テスト・提出物を足す欄。first は、まだ1つもないとき */
+function testAddForm(first) {
+  const vps = data.settings.viewpoints;
+  if (!vps.length) return `<p>観点がありません。先に観点を足してください。 ${goButton('settings')}</p>`;
+  if (!isTermKey(period)) return '<p class="note">テストや提出物を足すときは、上の「期間」で学期を選んでください。</p>';
+  return `<p class="addrow"><b>テスト・提出物を足す</b> <label>名前 <input id="testName" size="13" placeholder="例: 期末テスト"></label> 満点 ${vps.map(v => `<label>${esc(vpShort(vps, v.id))} <input type="number" min="1" id="testMax-${v.id}" style="width:4.5em"></label>`).join('')}<button data-act="testAdd"${first ? ' class="primary"' : ''}>足す</button> <span class="note">満点を入れた観点だけ作ります</span> <button class="link" data-act="scPick" title="電子採点システム君の採点表(CSV)か、番号と氏名のある Excel・CSV。入れる前に確かめられます">採点結果のファイルから入れる</button></p>`;
+}
+/* ほかの学期の項目を写すボタン */
+function itemCopyButtons() {
+  const countOf = t => data.items.filter(i => i.term === t).length;
+  const terms = [1, 2, 3].filter(t => t <= data.settings.terms && String(t) !== period && countOf(t));
+  if (!isTermKey(period) || !terms.length) return '';
+  return `<p>${terms.map(t => `<button data-act="itemCopy" data-t="${t}">${termLabel(t)}の${countOf(t)}件を写す</button>`).join(' ')} <span class="note">名前・観点・満点・重みだけを写します。点は写しません。</span></p>`;
+}
+/* 足した項目を直す・並べ替える欄 */
+function itemsEditor(shown) {
+  const isTerm = isTermKey(period), orphan = data.items.some(i => !data.settings.viewpoints.some(v => v.id === i.vp));
+  const move = (i, n) => `<td class="acts"><button data-act="itemMove" data-id="${i.id}" data-d="-1" aria-label="上へ"${n ? '' : ' disabled'}>↑</button> <button data-act="itemMove" data-id="${i.id}" data-d="1" aria-label="下へ"${n < shown.length - 1 ? '' : ' disabled'}>↓</button></td>`;
+  const share = i => (i.weight > 0 ? Math.round(i.max * i.weight / fullPoints(i.vp) * 100) + '%' : '<span class="note">参考(数えない)</span>');
+  const rows = shown.map((i, n) => `<tr>${isTerm ? move(i, n) : ''}<td><input data-act="itemName" data-id="${i.id}" value="${esc(i.name)}"></td><td><select data-act="itemTerm" data-id="${i.id}">${termOptions(i.term)}</select></td><td><select data-act="itemVp" data-id="${i.id}">${viewpointOptions(i.vp)}</select></td><td><input type="number" min="1" data-act="itemMax" data-id="${i.id}" value="${i.max}"></td><td><input type="number" min="0" step="0.5" data-act="itemWeight" data-id="${i.id}" value="${i.weight}"></td><td class="num">${share(i)}</td><td><button class="danger" data-act="itemDel" data-id="${i.id}">削除</button></td></tr>`).join('');
+  return `<details id="items"${itemsOpen || orphan ? ' open' : ''}${orphan ? '' : ' data-auto'}><summary>足したものを直す・並べ替える(${shown.length}件)</summary><table class="form"><tr>${isTerm ? '<th>順番</th>' : ''}<th>名前</th><th>学期</th><th>観点</th><th>満点</th><th>重み(ふつうは1)</th><th>観点の中で占める割合</th><th></th></tr>${rows}</table>${itemCopyButtons()}
+${orphan ? '<div class="alert bad">観点が決まっていない項目があります。観点を選び直してください。</div>' : ''}</details>`;
+}
+/* 1人の空欄をまとめて「免」にする欄 */
+function exemptRangeForm(students) {
+  const pairs = columnsOfItems().map((i, n) => [n, i.name]);
+  return `<details><summary>まとめて「免」にする</summary><p>長く休んだ生徒などの空欄を、一度に「免」(満点から外す)にします。</p>
+<p><select id="exStudent" aria-label="生徒">${studentOptions(students)}</select> の
+ <select id="exFrom" aria-label="始まり">${options(pairs, 0)}</select> から <select id="exTo" aria-label="終わり">${options(pairs, pairs.length - 1)}</select> までの空欄を <button data-act="exRange">「免」にする</button></p></details>`;
+}
+/* 得点の表。見出しの1段目は観点、2段目は項目 */
+function scoreGrid(students) {
+  const vps = data.settings.viewpoints, cols = columnsOfItems(), isTerm = isTermKey(period);
+  const countOf = v => cols.filter(i => i.vp === v.id).length, tag = (on, kind, text) => (on ? ` <span class="tag ${kind}">${text}</span>` : '');
+  const vpHead = vps.map(v => (countOf(v) ? `<th class="end" colspan="${countOf(v)}">${esc(v.name)}</th>` : '')).join('');
+  const itemHead = cols.map((i, n) => `<th class="${lastOfVp(cols, n)}">${esc(i.name)}<br><span class="note">${isTerm ? '' : termLabel(i.term) + ' '}/${i.max}<span data-head="${i.id}">${headText(i)}</span></span></th>`).join('');
+  const gradeHead = vps.map(v => `<th><b>${esc(v.name)}</b>${fullPoints(v.id) ? '' : `<br><span class="note">${countOf(v) ? '参考だけ' : '項目なし'}</span>`}</th>`).join('');
+  const lacking = vps.some(v => !fullPoints(v.id));
+  const row = (st, r) => `<tr data-row="${st.id}"><td class="who">${esc(fullName(st))}${tag(stateOf(st).hold, 'hold', '保留')}${tag(st.skip, 'skip', '飛ばす')}${tag(st.moved, 'skip', '転出')}</td>
+${cols.map((i, n) => `<td class="in ${lastOfVp(cols, n)} ${cellClass(st, i.id)}"><input class="score" data-r="${r}" data-c="${n}" data-item="${i.id}" data-id="${st.id}" value="${esc(cellText(st, i.id))}"></td>`).join('')}
+${gradeCells(st)}</tr>`;
+  return `<div class="scroll tall"><table id="grid"><thead><tr><th class="who" rowspan="2">${isAll() ? '組 ' : ''}番号 氏名</th>
+${vpHead}<th colspan="${vps.length + 1}">評価 <span class="note">${cutsText()}</span> <button class="link" data-act="go" data-to="settings">基準を変える</button></th></tr>
+<tr>${itemHead}
+${gradeHead}<th><b>評定案</b>${lacking ? `<br><span class="note">${vps.length}観点そろうと出ます</span>` : ''}</th></tr></thead>
+${students.map(row).join('')}
+</table></div>`;
 }
 /* 得点の表に出す基準の一言 */
 function cutsText() {
@@ -110,7 +134,7 @@ function refreshRow(st) {
 function typeScore(el) {
   const st = findStudent(el.dataset.id), item = el.dataset.item, c = classOf(st);
   const before = [...doingItems(c)].join();
-  const absent = /^欠席?$/.test(el.value.normalize('NFKC').trim());
+  const absent = isAbsentWord(el.value.normalize('NFKC'));
   const err = setScore(st, item, absent ? '免' : el.value);
   dropBad(st.id, item);
   if (err) bads.push({ id: st.id, item, text: el.value.trim() });

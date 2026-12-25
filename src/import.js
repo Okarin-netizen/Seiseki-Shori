@@ -26,18 +26,18 @@ const importHeader = () => (importState.headerRow >= 0 ? importState.rows[import
 const importColumns = () => [...Array(Math.max(...importState.rows.map(r => r.length))).keys()];
 /* 読み取った列の見本。上の段に、アプリがどの列と読んだかを出す */
 function importPreview() {
-  const st = importState, header = importHeader(), columns = importColumns();
+  const st = importState, header = importHeader(), indexes = importColumns();
   const roles = [[st.grade, '学年'], [st.klass, '組'], [st.sid, '学籍番号'], [st.no, '出席番号'], [st.name, st.name2 >= 0 ? '姓' : '氏名'], [st.name2, '名'], [st.moved, '転出'], [st.exchange, '交流学級']];
   const roleOf = i => roles.filter(([n]) => n === i).map(x => x[1]).join('・');
-  const roleRow = `<tr>${columns.map(i => `<td class="role${roleOf(i) ? '' : ' none'}">${roleOf(i) || '使わない'}</td>`).join('')}</tr>`;
-  const headRow = st.headerRow >= 0 ? `<tr>${columns.map(i => `<td class="head">${esc(header[i] || '')}</td>`).join('')}</tr>` : '';
-  const body = st.rows.slice(st.headerRow + 1, st.headerRow + 1 + PREVIEW_ROWS).map(r => `<tr>${columns.map(i => `<td>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('');
+  const roleRow = `<tr>${indexes.map(i => `<td class="role${roleOf(i) ? '' : ' none'}">${roleOf(i) || '使わない'}</td>`).join('')}</tr>`;
+  const headRow = st.headerRow >= 0 ? `<tr>${indexes.map(i => `<td class="head">${esc(header[i] || '')}</td>`).join('')}</tr>` : '';
+  const body = st.rows.slice(st.headerRow + 1, st.headerRow + 1 + PREVIEW_ROWS).map(r => `<tr>${indexes.map(i => `<td>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('');
   return `<div class="scroll" style="max-height:230px"><table id="impTable">${roleRow}${headRow}${body}</table></div>`;
 }
 /* 列の選び方を直す欄 */
 function importFix(open) {
-  const st = importState, header = importHeader(), columns = importColumns();
-  const opts = (sel, none) => (none ? `<option value="-1">${none}</option>` : '') + columns.map(i => option(i, `${i + 1}列目 ${header[i] || ''}`, sel)).join('');
+  const st = importState, header = importHeader(), indexes = importColumns();
+  const opts = (sel, none) => (none ? `<option value="-1">${none}</option>` : '') + indexes.map(i => option(i, `${i + 1}列目 ${header[i] || ''}`, sel)).join('');
   return fold('cols', '読み取り方が違うときは直す', '見出しの行、学年・組・番号・氏名の列、学籍番号', `<p class="cols"><label>見出しの行 <select data-act="impHeader"><option value="-1">なし</option>${st.rows.slice(0, HEAD_ROWS).map((r, i) => option(i, `${i + 1}行目 ${r.filter(Boolean).slice(0, 3).join(' ')}`, st.headerRow)).join('')}</select></label>
  <label>学年の列 <select data-act="impGradeCol">${opts(st.grade, 'なし')}</select></label>
  <label>学籍番号の列 <select data-act="impSid">${opts(st.sid, 'なし(学年・組・番号から作る)')}</select></label>
