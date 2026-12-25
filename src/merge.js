@@ -17,7 +17,7 @@ function planMerge(mine, files, { ok = {}, choice = {} } = {}) {
   const out = JSON.parse(JSON.stringify(mine)), s = out.settings;
   const plan = { data: out, rejected: [], used: [], asks: [], lost: [], notes: [], newItems: [], newClasses: [], conflicts: [], extras: [], counts: {}, settings: [], changes: 0 };
   const periods = periodList(s), termName = t => (periods.find(p => p.key === String(t)) || { label: `${t}学期` }).label;
-  const cells = new Map(), checks = [], added = new Set();
+  const newLessons = new Map(), cells = new Map(), checks = [], added = new Set();
   const classNow = st => out.classes.find(c => c.students.includes(st));
   const who = (st, cname) => `${cname} ${st.kr ? '交流' : ''}${st.no} ${st.name}`;
   /* 確かめてもらう点。認めていなければ false */
@@ -92,11 +92,32 @@ function planMerge(mine, files, { ok = {}, choice = {} } = {}) {
       if (dup.length && !ask(`class:${label}:${c.name}`, `${label} の ${c.name}(${list.length}人)を新しい組として加える。同じ氏名の生徒がもういます: ${dup.map(p => p.st.name).join('、')}`)) continue;
       const students = list.map(p => {
         const st = { ...JSON.parse(JSON.stringify(p.st)), scores: {}, periods: {}, memo: '', skip: false, flag: false, moved: false };
+        delete st.attend;
         pairs.push({ from: p.st, to: st }); added.add(st);
         return st;
       });
       out.classes.push({ ...c, id: out.classes.some(x => x.id === c.id) ? `${c.id}-${out.classes.length}` : c.id, students });
       plan.newClasses.push(`${c.name}(${students.length}人、${label} から)`);
+    }
+
+    /* 授業の日。配ったファイルから入れたものは id で、別々に入れたものは日付と校時で合わせる */
+    const lessons = new Map();
+    for (const c of d.classes) {
+      if (!(c.lessons || []).length) continue;
+      const to = out.classes.find(x => plainText(x.name) === plainText(c.name)) || out.classes.find(x => x.id === c.id);
+      if (!to) { plan.lost.push(`${label}: ${c.name} の授業の日(${c.lessons.length}回)は、今のデータにこの組がないので入れません`); continue; }
+      for (const l of c.lessons) {
+        const list = to.lessons || [];
+        let hit = list.find(x => x.id === l.id) || list.find(x => x.date === l.date && x.koma === l.koma);
+        if (hit && lessonText(hit) !== lessonText(l)) plan.notes.push(`${label}: ${to.name} の ${lessonText(l)} の授業は、今のデータの日付(${lessonText(hit)})のままにします`);
+        if (!hit) {
+          if (l.term > s.terms) { plan.lost.push(`${label}: ${to.name} の ${lessonText(l)} の授業は、学期が今のデータにないので入れません`); continue; }
+          hit = { ...l };
+          to.lessons = [...list, hit].sort(lessonOrder);
+          newLessons.set(to.name, (newLessons.get(to.name) || 0) + 1); plan.changes++;
+        }
+        lessons.set(l.id, { to: hit.id, text: `${to.name} ${lessonText(hit)} の授業` });
+      }
     }
 
     /* 生徒ごとの中身 */
@@ -117,6 +138,7 @@ function planMerge(mine, files, { ok = {}, choice = {} } = {}) {
         if (v !== '免' && !(typeof v === 'number' && v >= 0 && v <= item.max)) { plan.lost.push(`${label}: ${from.name} の「${item.name}」の点「${v}」は読めないので入れません`); continue; }
         put(['scores', item.id], v, `${termName(item.term)} ${item.name}`, item);
       }
+      for (const [id, mark] of Object.entries(from.attend || {})) if (lessons.has(id)) put(['attend', lessons.get(id).to], ATTEND[mark] && mark, `${lessons.get(id).text} 出欠`);
       put(['memo'], String(from.memo || ''), 'メモ');
       for (const [k, text] of [['skip', '飛ばす'], ['flag', '気になる'], ['moved', '転出']]) put([k], !!from[k], text);
       for (const { key: p, label: text } of periods) {
@@ -135,6 +157,7 @@ function planMerge(mine, files, { ok = {}, choice = {} } = {}) {
     }
   }
 
+  plan.newLessons = [...newLessons].map(([name, n]) => `${name} の授業の日 ${n}回`);
   out.classes.sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true }));
   for (const c of cells.values()) {
     const cname = classNow(c.st).name;
@@ -203,9 +226,9 @@ ${p.used.length ? `<div class="scroll"><table id="mgTable"><tr><th>クラス</th
 ${p.lost.length ? `<div class="alert bad"><b>入れられないもの ${p.lost.length}件</b>${list(p.lost)}</div>` : ''}
 ${p.asks.length ? `<div class="alert bad"><b>確かめるもの ${p.asks.length}件</b>(正しいときだけ印を付けると入ります)<ul class="list">${p.asks.map(a => `<li><label><input type="checkbox" data-act="mgOk" data-key="${esc(a.key)}"${a.on ? ' checked' : ''}> ${esc(a.text)}</label></li>`).join('')}</ul></div>` : ''}
 ${p.settings.length ? `<div class="alert">基準などの設定が、今のデータと違うファイルがあります: ${esc(p.settings.join('、'))}。評価は、今のデータの設定で計算し直します。</div>` : ''}
-${p.newClasses.length || p.newItems.length ? `<div class="alert">新しく加わるもの${list([...p.newClasses, ...p.newItems])}</div>` : ''}
+${p.newClasses.length || p.newItems.length || p.newLessons.length ? `<div class="alert">新しく加わるもの${list([...p.newClasses, ...p.newItems, ...p.newLessons])}</div>` : ''}
 ${p.notes.length ? `<details><summary>今のデータの方を使うもの ${p.notes.length}件</summary>${list(p.notes)}</details>` : ''}
-${p.extras.length ? `<details><summary>点のほかに入るもの(保留・手直し・メモなど) ${p.extras.length}件</summary>${list(p.extras)}</details>` : ''}
+${p.extras.length ? `<details><summary>点のほかに入るもの(出欠・保留・手直し・メモなど) ${p.extras.length}件</summary>${list(p.extras)}</details>` : ''}
 ${p.conflicts.length ? `<h3>食い違い ${p.conflicts.length}か所${p.left ? `(まだ選んでいない ${p.left}か所)` : '(すべて選びました)'}</h3>
 <p>どちらを使うか選んでください。まとめて選ぶ: ${sources.map(l => `<button data-act="mgAll" data-from="${esc(l)}">すべて「${esc(l)}」</button>`).join(' ')}</p>
 <div class="scroll" style="max-height:45vh"><table id="mgDiff"><tr><th>生徒</th><th>内容</th><th>使う方</th></tr>${p.conflicts.map(c => `<tr><td>${esc(c.who)}</td><td>${esc(c.text)}</td><td><select data-act="mgChoice" data-key="${esc(c.key)}"><option value="">選んでください</option>${c.values.map(v => { const j = JSON.stringify(v.v); return `<option value="${esc(j)}"${j === c.chosen ? ' selected' : ''}>${esc(show(v.v))} ← ${esc(v.from.join('、'))}</option>`; }).join('')}</select></td></tr>`).join('')}</table></div>` : ''}

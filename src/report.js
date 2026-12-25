@@ -73,7 +73,7 @@ function viewSheet() {
 <button data-act="sheetMove" data-d="1"${at < list.length - 1 ? '' : ' disabled'}>次 →</button><button class="primary" data-act="print">この1枚を印刷</button>
 <span class="note">期間は上の「期間」で変えます。メモは載りませんが、直した理由は載ります。</span></div></section>
 <section class="paper" id="sheet"><h2>${paperTitle('評価の内訳')}</h2>
-<p><b>${esc(classOf(st).name)} ${esc(noOf(st))}番 ${esc(st.name)}</b>${st.sid ? ` (学籍番号 ${esc(st.sid)})` : ''}${st.kr ? ` 所属 ${esc(st.home)}` : ''} ${awayText(st)}</p>
+<p><b>${esc(classOf(st).name)} ${esc(noOf(st))}番 ${esc(st.name)}</b>${st.sid ? ` (学籍番号 ${esc(st.sid)})` : ''}${st.kr ? ` 所属 ${esc(st.home)}` : ''} ${awayText(st)}</p>${attendLine(st)}
 ${state.hold ? '<div class="alert">保留のため、自動では判定していません。</div>' : r.marks.includes('保留の学期あり') ? '<div class="alert">保留の学期があるため、自動では判定していません。</div>' : ''}${partialNote()}
 <table class="wide"><tr>${s.viewpoints.map(v => `<th>${esc(v.name)}</th>`).join('')}<th>評定</th></tr><tr>${s.viewpoints.map(v => `<td class="g ${gradeClass(r.vp[v.id].grade)}">${r.vp[v.id].grade || '—'}</td>`).join('')}<td class="g">${r.hyotei || '—'}</td></tr></table>
 ${s.viewpoints.map(v => (r.parts ? averagePart(v, r) : scorePart(st, v, r))).join('')}
