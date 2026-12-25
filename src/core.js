@@ -1,6 +1,13 @@
 /* 判定の計算(画面から切り離した部分) */
 const GRADES = { 3: ['A', 'B', 'C'], 5: ['A○', 'A', 'B', 'C○', 'C'] };
 const EPS = 1e-9;
+const HYOTEI = [5, 4, 3, 2, 1];
+
+/* 文字の比べ方をそろえる(全角と半角、空白の違いを無視する) */
+const plainText = v => String(v == null ? '' : v).normalize('NFKC').replace(/\s/g, '');
+/* 名前の順。「2組」が「10組」より先になる */
+const compareNames = (a, b) => a.localeCompare(b, 'ja', { numeric: true });
+const uniq = list => [...new Set(list)];
 
 function defaultSettings() {
   const vps = [
@@ -85,11 +92,22 @@ function hyoteiFromSum(settings, sum) {
   return 1;
 }
 
+/* 先生が手で直した値。今の段階にないものは無視する */
+const overridesOf = (state, scale) => (state.override && state.override[scale]) || {};
+const gradeOverride = (fixed, scale, vpId) => (GRADES[scale].includes(fixed[vpId]) ? fixed[vpId] : null);
+/* 評定の案(r.hyoteiAuto)に、手で直した評定を重ねる */
+function applyHyotei(r, fixed) {
+  r.hyoteiOverride = HYOTEI.includes(fixed.h) ? fixed.h : null;
+  r.hyotei = r.hyoteiOverride || r.hyoteiAuto;
+}
+/* 自動の案と違う値に、手で直した所があるか */
+const isFixed = r => !!(r.hyoteiOverride && r.hyoteiOverride !== r.hyoteiAuto) || Object.values(r.vp).some(x => x.override && x.override !== x.auto);
+
+/* 得点から評価と評定の案を出す */
 function evaluate(student, items, settings, period = '1') {
-  const scale = settings.scale;
-  const ov = (student.override && student.override[scale]) || {};
+  const { scale } = settings, fixed = overridesOf(student, scale);
   const r = { vp: {}, hyotei: null, hyoteiAuto: null, marks: [], missing: 0 };
-  let low = false, near = false, manual = false, converted = false;
+  let low = false, near = false, converted = false;
   for (const v of settings.viewpoints) {
     const s = vpStats(student, items, v.id);
     const cuts = cutRates(settings, v.id, s.allFull, period);
@@ -103,22 +121,18 @@ function evaluate(student, items, settings, period = '1') {
       r.missing += s.missing;
       if (s.total > 0 && s.count / s.total * 100 < settings.low - EPS) low = true;
     }
-    const o = GRADES[scale].includes(ov[v.id]) ? ov[v.id] : null;
-    if (o && o !== auto && !student.hold) manual = true;
-    r.vp[v.id] = { stats: s, cuts, auto, override: o, grade: o || auto };
+    const override = gradeOverride(fixed, scale, v.id);
+    r.vp[v.id] = { stats: s, cuts, auto, override, grade: override || auto };
   }
   const grades = settings.viewpoints.map(v => r.vp[v.id].grade);
   if (!student.hold && grades.length && grades.every(Boolean) && hyoteiReady(settings)) {
     r.sum = grades.reduce((a, g) => a + settings.gradePoints[scale][g], 0);
     r.hyoteiAuto = hyoteiFromSum(settings, r.sum);
   }
-  const oh = [1, 2, 3, 4, 5].includes(ov.h) ? ov.h : null;
-  if (oh && oh !== r.hyoteiAuto && !student.hold) manual = true;
-  r.hyoteiOverride = oh;
-  r.hyotei = oh || r.hyoteiAuto;
+  applyHyotei(r, fixed);
   if (low) r.marks.push('材料が少ない');
   if (near) r.marks.push('境界に近い');
-  if (manual) r.marks.push('手で直した');
+  if (!student.hold && isFixed(r)) r.marks.push('手で直した');
   if (converted) r.marks.push('合計点を換算');
   if (r.missing > 0) r.marks.push('未入力あり');
   return r;
@@ -129,79 +143,72 @@ function periodList(settings) {
   const names = settings.terms === 2 ? ['前期', '後期'] : ['1学期', '2学期', '3学期'];
   return [...names.map((label, i) => ({ key: String(i + 1), label })), { key: 'year', label: '学年末' }, { key: 'report', label: '調査書' }];
 }
+/* 学年末と調査書でなく、1つの学期か */
+const isTermKey = period => /^\d$/.test(period);
 function periodTerms(settings, period) {
   const all = Array.from({ length: settings.terms }, (_, i) => i + 1);
   if (period === 'year') return all;
   if (period === 'report') return all.filter(t => settings.report.terms[t]);
   return [Number(period)];
 }
-function periodState(student, period) {
-  return (student.periods && student.periods[period]) || { hold: false, override: {}, reason: '', checked: '' };
-}
+/* 生徒の、期間ごとの扱い(保留・手で直した値・理由・確認済みの目印)の初めの形 */
+const newPeriodState = () => ({ hold: false, override: {}, reason: '', checked: '' });
+const periodState = (student, period) => (student.periods && student.periods[period]) || newPeriodState();
 function periodMethod(settings, period) {
   return period === 'year' ? settings.yearMethod : period === 'report' ? settings.report.method : 'scores';
 }
 
-/* 期間ごとの判定。'average' は学期の評価と評定を重み付きで平均して四捨五入する */
+/* 期間ごとの判定。出し方は、得点をまとめて判定するか、学期の評価を平均するか */
 function evaluatePeriod(student, items, settings, period) {
-  const terms = periodTerms(settings, period);
-  const st = periodState(student, period);
+  const terms = periodTerms(settings, period), state = periodState(student, period);
   const used = items.filter(i => terms.includes(i.term));
-  const isTerm = /^\d$/.test(period);
   /* 学期で保留にした生徒は、学年と調査書も空欄から始めて先生が決める */
-  const held = !isTerm && terms.some(t => periodState(student, String(t)).hold);
-  if (periodMethod(settings, period) !== 'average') {
-    const result = evaluate({ scores: student.scores, hold: st.hold, blank: held, override: st.override }, used, settings, period);
-    if (held) result.marks.unshift('保留の学期あり');
-    const fixed = !isTerm && terms.some(t => Object.keys((periodState(student, String(t)).override || {})[settings.scale] || {}).length);
-    if (fixed) result.marks.push('学期の手直しは反映なし');
-    return result;
-  }
-  const scale = settings.scale;
-  const ov = (st.override && st.override[scale]) || {};
+  const held = !isTermKey(period) && terms.some(t => periodState(student, String(t)).hold);
+  const average = periodMethod(settings, period) === 'average';
+  const r = average ? averageTerms({ student, items, settings, terms, state, used, held })
+    : evaluate({ scores: student.scores, hold: state.hold, blank: held, override: state.override }, used, settings, period);
+  if (held) r.marks.unshift('保留の学期あり');
+  if (!average && !isTermKey(period) && terms.some(t => Object.keys(overridesOf(periodState(student, String(t)), settings.scale)).length)) r.marks.push('学期の手直しは反映なし');
+  return r;
+}
+/* 学期の評価と評定を、重み付きで平均して四捨五入する */
+function averageTerms({ student, items, settings, terms, state, used, held }) {
+  const { scale } = settings, points = settings.gradePoints[scale], fixed = overridesOf(state, scale), open = !state.hold && !held;
   const parts = terms.filter(t => settings.termWeights[t] > 0)
     .map(t => ({ term: t, w: settings.termWeights[t], r: evaluatePeriod(student, items, settings, String(t)) }));
-  let tie = false, lacking = false, manual = false;
+  let tie = false, lacking = false;
+  /* 平均。学期の評価がそろわないときは null。知らせに使う tie(ちょうど中間)と lacking もここで決める */
   const mean = values => {
-    if (!values.length || values.some(v => v == null)) return null;
+    if (!values.length || values.some(v => v == null)) { lacking = true; return null; }
     const m = values.reduce((a, v, i) => a + v * parts[i].w, 0) / parts.reduce((a, p) => a + p.w, 0);
     if (Math.abs(m - Math.floor(m) - 0.5) < EPS) tie = true;
     return m;
   };
+  /* 平均にいちばん近い点の段階。同じ近さなら上の段階 */
+  const nearest = m => GRADES[scale].reduce((best, g) => (Math.abs(points[g] - m) < Math.abs(points[best] - m) - EPS ? g : best));
   const r = { vp: {}, parts, hyotei: null, hyoteiAuto: null, marks: [], missing: parts.reduce((a, p) => a + p.r.missing, 0) };
-  const points = settings.gradePoints[scale];
   for (const v of settings.viewpoints) {
-    const s = vpStats(student, used, v.id);
-    let auto = null, m = null;
-    if (!st.hold && !held) {
-      m = mean(parts.map(p => (p.r.vp[v.id].grade ? points[p.r.vp[v.id].grade] : null)));
-      /* 平均にいちばん近い点の段階。同じ近さなら上の段階 */
-      if (m === null) lacking = true;
-      else auto = GRADES[scale].reduce((best, g) => (Math.abs(points[g] - m) < Math.abs(points[best] - m) - EPS ? g : best));
-    }
-    const o = GRADES[scale].includes(ov[v.id]) ? ov[v.id] : null;
-    if (o && o !== auto && !st.hold) manual = true;
-    r.vp[v.id] = { stats: s, mean: m, auto, override: o, grade: o || auto };
+    const m = open ? mean(parts.map(p => points[p.r.vp[v.id].grade])) : null;
+    const auto = m === null ? null : nearest(m), override = gradeOverride(fixed, scale, v.id);
+    r.vp[v.id] = { stats: vpStats(student, used, v.id), mean: m, auto, override, grade: override || auto };
   }
-  if (!st.hold && !held) {
-    const m = mean(parts.map(p => p.r.hyotei));
-    if (m === null) lacking = true; else { r.hyoteiMean = m; r.hyoteiAuto = Math.round(m + EPS); }
-  }
-  const oh = [1, 2, 3, 4, 5].includes(ov.h) ? ov.h : null;
-  if (oh && oh !== r.hyoteiAuto && !st.hold) manual = true;
-  r.hyoteiOverride = oh;
-  r.hyotei = oh || r.hyoteiAuto;
+  const m = open ? mean(parts.map(p => p.r.hyotei)) : null;
+  if (m !== null) { r.hyoteiMean = m; r.hyoteiAuto = Math.round(m + EPS); }
+  applyHyotei(r, fixed);
   if (lacking) r.marks.push('学期の評価がそろわない');
   if (tie) r.marks.push('平均がちょうど中間');
-  if (manual) r.marks.push('手で直した');
-  if (held) r.marks.unshift('保留の学期あり');
+  if (!state.hold && isFixed(r)) r.marks.push('手で直した');
   if (r.missing > 0) r.marks.push('未入力あり');
   return r;
 }
 
+/* 名簿と得点の表で共通の、列の見出し */
+const HEAD_SID = /^(学籍番号|生徒番号)$/, HEAD_NO = /^(番号|出席番号)$/, HEAD_CLASS = /^(組|クラス|学級|学級名|クラス名|所属学級|在籍学級)$/;
+/* 表題や空の行があってもよいように、見出しと区切りはこの行数まで見て探す */
+const HEAD_ROWS = 10;
 /* 見出しの行を先頭の10行から探す。なければ -1 */
 function findHeaderRow(rows) {
-  return rows.slice(0, 10).findIndex(r => r.filter(x => x.trim()).length > 1 && r.some(x => /番号|氏名|名前|生徒名$|^姓$/.test(x.replace(/\s/g, ''))));
+  return rows.slice(0, HEAD_ROWS).findIndex(r => r.filter(x => x.trim()).length > 1 && r.some(x => /番号|氏名|名前|生徒名$|^姓$/.test(x.replace(/\s/g, ''))));
 }
 
 /* 要確認の並び順。先に見るものほど前 */
@@ -226,7 +233,7 @@ function signature(student, state, result) {
 function splitTable(text) {
   const src = String(text).replace(/^\uFEFF/, '');
   /* 1行目が表題のこともあるので、先頭の10行を見て区切りを決める */
-  const delim = src.split(/\r?\n/, 10).some(l => l.includes('\t')) ? '\t' : ',';
+  const delim = src.split(/\r?\n/, HEAD_ROWS).some(l => l.includes('\t')) ? '\t' : ',';
   const rows = [];
   let row = [], cell = '', quoted = false;
   for (let i = 0; i < src.length; i++) {
@@ -254,18 +261,17 @@ function decodeBytes(buf) {
 
 /* 名簿の引き継ぎ。番号と氏名の両方、次に氏名だけ(同姓同名がないとき)で対応づける */
 function matchRoster(oldList, incoming) {
-  const key = s => String(s).normalize('NFKC').replace(/\s/g, '');
   const used = new Set();
   const result = incoming.map(n => {
-    const hit = oldList.find(o => !used.has(o) && key(o.no) === key(n.no) && key(o.name) === key(n.name));
+    const hit = oldList.find(o => !used.has(o) && plainText(o.no) === plainText(n.no) && plainText(o.name) === plainText(n.name));
     if (hit) used.add(hit);
     return { incoming: n, old: hit || null };
   });
   for (const r of result) {
     if (r.old) continue;
-    const k = key(r.incoming.name);
-    const olds = oldList.filter(o => !used.has(o) && key(o.name) === k);
-    if (olds.length === 1 && incoming.filter(n => key(n.name) === k).length === 1) { r.old = olds[0]; used.add(olds[0]); }
+    const k = plainText(r.incoming.name);
+    const olds = oldList.filter(o => !used.has(o) && plainText(o.name) === k);
+    if (olds.length === 1 && incoming.filter(n => plainText(n.name) === k).length === 1) { r.old = olds[0]; used.add(olds[0]); }
   }
   return { rows: result, removed: oldList.filter(o => !used.has(o)) };
 }
@@ -289,7 +295,7 @@ const gradeOfClass = name => (String(name).normalize('NFKC').match(/^(\d)\s*(?:�
 /* 「全体」で選べるまとまり。学年が2つ以上入ったデータでは学年ごとに分け、「全学年」は学年が「複数学年」のときだけ出す */
 function wholeViews(classes, grade) {
   if (classes.length < 2) return [];
-  const grades = [...new Set(classes.map(c => gradeOfClass(c.name)).filter(Boolean))].sort();
+  const grades = uniq(classes.map(c => gradeOfClass(c.name)).filter(Boolean)).sort();
   if (grades.length < 2) return [{ key: 'all', label: '全クラス', classes }];
   const list = grades.map(g => ({ key: 'all' + g, label: `${g}年全体`, classes: classes.filter(c => gradeOfClass(c.name) === g) }));
   return grade === '複数学年' ? [{ key: 'all', label: '全学年', classes }, ...list] : list;
@@ -367,6 +373,9 @@ function csvCell(v) {
   return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
 }
 
+/* 先頭の \uFEFF は、Excel が文字の種類を取り違えないための印 */
+const toCsv = rows => '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+
 /* 得点率の表示は切り捨て。四捨五入だと、79.95% が「80.0%」と出るのに B になる */
 const rateText = rate => (Math.floor(rate * 10 + 1e-6) / 10).toFixed(1);
 
@@ -376,28 +385,28 @@ const GRADE_NAMES = ['1年', '2年', '3年', '4年', '5年', '6年', '複数学�
 const titleParts = d => [d.year ? `${d.year}年度` : '', d.grade, String(d.subject || '').trim()].filter(Boolean);
 
 /* 残す控えの時刻を選ぶ。新しい20回分と、それより前は1日に1回分を10日分 */
+const SNAP_RECENT = 20, SNAP_DAYS = 10;
 function thinSnaps(times) {
   const list = [...times].sort((a, b) => b - a), days = new Set();
   return list.filter((t, i) => {
-    if (i < 20) return true;
+    if (i < SNAP_RECENT) return true;
     const day = new Date(t).toDateString();
-    if (days.has(day) || days.size >= 10) return false;
+    if (days.has(day) || days.size >= SNAP_DAYS) return false;
     days.add(day);
     return true;
   });
 }
 
+const allStudents = d => d.classes.flatMap(c => c.students);
 /* 同じデータか。年度・学年・教科がどちらにもあって違えば、別のデータとして扱う */
 function sameData(a, b) {
   if (['year', 'grade', 'subject'].some(k => a[k] && b[k] && a[k] !== b[k])) return false;
   if (a.id && a.id === b.id) return true;
-  const ids = new Set(a.classes.flatMap(c => c.students.map(s => s.id)));
-  return b.classes.some(c => c.students.some(s => ids.has(s.id)));
+  const ids = new Set(allStudents(a).map(s => s.id));
+  return allStudents(b).some(s => ids.has(s.id));
 }
 
 /* ---------- 採点結果の取り込み ---------- */
-const plainText = v => String(v == null ? '' : v).normalize('NFKC').replace(/\s/g, '');
-
 /* 項目名に付ける観点の短い名前(知識・思考・主体)。頭の2文字が重なるときは名前のまま */
 function vpShort(viewpoints, id) {
   const name = (viewpoints.find(v => v.id === id) || { name: '' }).name, two = name.slice(0, 2);
@@ -422,7 +431,7 @@ function readScoreTable(rows) {
   const h = findHeaderRow(rows);
   if (h < 0) return null;
   const head = rows[h].map(plainText), find = re => head.findIndex(x => re.test(x));
-  const at = { sid: find(/^(学籍番号|生徒番号)$/), no: find(/^(番号|出席番号)$/), name: find(/^(氏名|名前|生徒氏名|生徒名|姓)$/), name2: find(/^名$/), grade: find(/^学年$/), klass: find(/^(組|クラス|学級|学級名|クラス名|所属学級|在籍学級)$/), state: find(/^区分$/) };
+  const at = { sid: find(HEAD_SID), no: find(HEAD_NO), name: find(/^(氏名|名前|生徒氏名|生徒名|姓)$/), name2: find(/^名$/), grade: find(/^学年$/), klass: find(HEAD_CLASS), state: find(/^区分$/) };
   if (at.sid < 0 && (at.no < 0 || at.name < 0)) return null;
   const get = (r, i) => (i >= 0 ? String(r[i] || '').trim() : '');
   const saiten = at.sid >= 0 && at.state >= 0 && head.includes('得点');
@@ -504,7 +513,7 @@ function copyItems(items, from, to, labels, newId) {
 /* 評価と評定の人数。転出と、授業を受けていない生徒は数えない。'' は評価の出ていない人数 */
 function distribution(students, items, settings, period) {
   const count = keys => Object.fromEntries([...keys, ''].map(k => [k, 0]));
-  const out = { n: 0, h: count([5, 4, 3, 2, 1]) };
+  const out = { n: 0, h: count(HYOTEI) };
   for (const v of settings.viewpoints) out[v.id] = count(GRADES[settings.scale]);
   for (const st of students) {
     if (isAway(st)) continue;
@@ -523,59 +532,70 @@ function itemMean(students, itemId) {
 /* ---------- 校務に貼ったあとの照らし合わせ ---------- */
 const plainGrade = v => plainText(v).replace(/[〇◯]/g, '○').toUpperCase();
 
+/* 校務の表の氏名の列(姓と名が別の列のときは2列)。名簿の氏名といちばん多く合う列にする。なければ null */
+function findNameColumns(body, all, isName) {
+  let name = null, best = 0;
+  for (const cols of [...all.map(i => [i]), ...all.slice(1).map(i => [i - 1, i])]) {
+    const hits = body.filter(r => isName(cols.map(i => r[i] || '').join(''))).length;
+    if (hits > best) { best = hits; name = cols; }
+  }
+  return name;
+}
+/* 番号の列。評定の 1〜5 と取り違えないよう、氏名の左か、違う番号が6つ以上並ぶ列だけにする。なければ -1 */
+function findNoColumn({ head, body, all, name, byName, nameOf, nos }) {
+  const no = head.findIndex(x => HEAD_NO.test(x));
+  if (no >= 0) return no;
+  if (name) return all.findIndex(i => i < name[0] && body.every(r => { const hit = byName(nameOf(r)); return hit.length !== 1 || hit[0].kr || (r[i] || '') === plainText(hit[0].no); }));
+  return all.findIndex(i => { const v = body.map(r => r[i]).filter(Boolean); return v.length > 5 && new Set(v).size === v.length && v.every(x => nos.includes(x)); });
+}
+/* 評価の列を cols の順に返す。見出しで決まらなければ、評価らしい中身の列。分からない列は -1 */
+function guessGradeColumns({ head, body, all, name, no, cols, viewpoints }) {
+  const keys = [...(name || []), no];
+  /* 氏名や番号より左の列(学年や組)は、評価の列とみなさない */
+  const right = all.filter(i => i > Math.max(-1, ...keys));
+  const rest = right.length ? right : all.filter(i => !keys.includes(i));
+  const byHead = cols.map(c => rest.find(i => head[i] && (head[i] === plainText(c.label) || (c.key !== 'h' && guessVp(head[i], viewpoints) === c.key))) ?? -1);
+  if (!byHead.includes(-1)) return byHead;
+  if (rest.length === cols.length) return rest;
+  const like = rest.filter(i => { const v = body.map(r => plainGrade(r[i])).filter(Boolean); return v.length && v.filter(x => /^([AC]○?|B|[1-5])$/.test(x)).length * 2 >= v.length; });
+  return like.length === cols.length ? like : byHead;
+}
 /* 校務からコピーした表を読む。cols は貼り付けた列 [{ key, label }]、picked は先生が選び直した列 { key: 列 }。
    氏名か番号の列があればそれで、なければ行の順で生徒と結ぶ */
 function readSchoolTable(text, students, viewpoints, cols, picked = {}) {
   const rows = splitTable(text), isKey = t => /^(番号|出席番号|氏名|生徒氏名|名前|評定)$/.test(t) || viewpoints.some(v => plainText(v.name) === t);
-  const h = rows.slice(0, 10).findIndex(r => r.some(x => isKey(plainText(x))));
+  const h = rows.slice(0, HEAD_ROWS).findIndex(r => r.some(x => isKey(plainText(x))));
   const head = h >= 0 ? rows[h].map(plainText) : [], body = rows.slice(h + 1).map(r => r.map(plainText));
   const width = Math.max(0, ...rows.map(r => r.length)), all = [...Array(width).keys()];
-  const at = (r, i) => r[i] || '';
-  /* 氏名の列(姓と名が別の列のときは2列) */
   const byName = n => (n ? students.filter(s => plainText(s.name) === n) : []);
-  let name = null, best = 0;
-  for (const c of [...all.map(i => [i]), ...all.slice(1).map(i => [i - 1, i])]) {
-    const hits = body.filter(r => byName(c.map(i => at(r, i)).join('')).length).length;
-    if (hits > best) { best = hits; name = c; }
-  }
-  const nameOf = r => (name ? name.map(i => at(r, i)).join('') : '');
-  /* 番号の列。評定の 1〜5 と取り違えないよう、氏名の左か、違う番号が6つ以上並ぶ列だけにする */
+  const name = findNameColumns(body, all, n => byName(n).length > 0);
+  const nameOf = r => (name ? name.map(i => r[i] || '').join('') : '');
   /* 交流の生徒の番号は元の学級のものなので、番号だけでは結ばない */
-  const { list: order, apart } = transferOrder(students), own = students.filter(s => !s.kr);
-  const nos = own.map(s => plainText(s.no));
-  let no = head.findIndex(x => /^(番号|出席番号)$/.test(x));
-  if (no < 0 && name) no = all.findIndex(i => i < name[0] && body.every(r => { const hit = byName(nameOf(r)); return hit.length !== 1 || hit[0].kr || at(r, i) === plainText(hit[0].no); }));
-  if (no < 0 && !name) no = all.findIndex(i => { const v = body.map(r => at(r, i)).filter(Boolean); return v.length > 5 && new Set(v).size === v.length && v.every(x => nos.includes(x)); });
-  /* 評価の列 */
-  /* 氏名や番号より左の列(学年や組)は、評価の列とみなさない */
-  const right = all.filter(i => i > Math.max(no, ...(name || [-1])));
-  const rest = right.length ? right : all.filter(i => i !== no && !(name || []).includes(i));
-  const byHead = cols.map(c => rest.find(i => head[i] && (head[i] === plainText(c.label) || (c.key !== 'h' && guessVp(head[i], viewpoints) === c.key))) ?? -1);
-  let guess = byHead;
-  if (byHead.includes(-1)) {
-    const like = rest.filter(i => { const v = body.map(r => plainGrade(at(r, i))).filter(Boolean); return v.length && v.filter(x => /^([AC]○?|B|[1-5])$/.test(x)).length * 2 >= v.length; });
-    if (rest.length === cols.length) guess = rest; else if (like.length === cols.length) guess = like;
-  }
+  const own = students.filter(s => !s.kr);
+  const no = findNoColumn({ head, body, all, name, byName, nameOf, nos: own.map(s => plainText(s.no)) });
+  const guess = guessGradeColumns({ head, body, all, name, no, cols, viewpoints });
   const map = Object.fromEntries(cols.map((c, n) => [c.key, picked[c.key] ?? guess[n]]));
-  const out = { width, head, map, byRow: !name && no < 0, pairs: [], unknown: [], nameDiff: [], missing: [], apart: [], count: null };
-  const cells = r => Object.fromEntries(cols.map(c => [c.key, map[c.key] < 0 ? null : plainGrade(at(r, map[c.key]))]));
-  if (out.byRow) {
-    /* 行の数が、貼った行数か、校務に残る人数か、名簿の全員と合うときだけ比べる */
-    const lists = [order.filter(s => !isOut(s)), order.filter(s => !s.moved), order];
-    out.apart = apart.filter(s => !isOut(s));
-    const blank = r => !r.some(Boolean);
-    let n = body.length;
-    while (n > 0 && !lists.some(l => l.length === n) && blank(body[n - 1])) n--;
-    const list = lists.find(l => l.length === n);
-    if (!list || !n) out.count = { got: n, want: lists[0].length };
-    else out.pairs = list.map((student, i) => ({ student, cells: cells(body[i]) }));
-    return out;
-  }
-  const used = new Set();
-  const add = (r, student) => { used.add(student); out.pairs.push({ student, cells: cells(r), r }); };
-  const later = [];
+  const cells = r => Object.fromEntries(cols.map(c => [c.key, map[c.key] < 0 ? null : plainGrade(r[map[c.key]])]));
+  const byRow = !name && no < 0, order = transferOrder(students);
+  const base = { width, head, map, byRow, pairs: [], unknown: [], nameDiff: [], missing: [], apart: [], count: null };
+  return { ...base, ...(byRow ? pairByRow(body, order, cells) : pairByKey({ body, order, own, cells, byName, name, nameOf, no })) };
+}
+/* 行の順で結ぶ。行の数が、貼った行数か、校務に残る人数か、名簿の全員と合うときだけ比べる */
+function pairByRow(body, order, cells) {
+  const lists = [order.list.filter(s => !isOut(s)), order.list.filter(s => !s.moved), order.list];
+  const apart = order.apart.filter(s => !isOut(s));
+  let n = body.length;
+  while (n > 0 && !lists.some(l => l.length === n) && !body[n - 1].some(Boolean)) n--;
+  const list = lists.find(l => l.length === n);
+  if (!list || !n) return { apart, count: { got: n, want: lists[0].length } };
+  return { apart, pairs: list.map((student, i) => ({ student, cells: cells(body[i]) })) };
+}
+/* 氏名か番号で結ぶ */
+function pairByKey({ body, order, own, cells, byName, name, nameOf, no }) {
+  const used = new Set(), pairs = [], later = [], nameDiff = [], unknown = [];
+  const add = (r, student) => { used.add(student); pairs.push({ student, cells: cells(r), r }); };
   for (const r of body) {
-    const n = no >= 0 ? at(r, no) : '', nm = nameOf(r);
+    const n = no >= 0 ? r[no] || '' : '', nm = nameOf(r);
     if (!n && !nm) continue;
     let hit = name ? byName(nm) : own.filter(s => plainText(s.no) === n);
     if (hit.length > 1 && n) hit = hit.filter(s => plainText(s.no) === n);
@@ -585,12 +605,11 @@ function readSchoolTable(text, students, viewpoints, cols, picked = {}) {
   /* 氏名が合わない行は、残った生徒と番号で結び、氏名の違いを知らせる */
   for (const [r, n, nm] of later) {
     const hit = n ? own.filter(s => !used.has(s) && plainText(s.no) === n) : [];
-    if (name && hit.length === 1 && !byName(nm).length) { add(r, hit[0]); out.nameDiff.push({ student: hit[0], name: nm }); } else out.unknown.push([n, nm].filter(Boolean).join(' '));
+    if (name && hit.length === 1 && !byName(nm).length) { add(r, hit[0]); nameDiff.push({ student: hit[0], name: nm }); } else unknown.push([n, nm].filter(Boolean).join(' '));
   }
-  out.pairs.sort((a, b) => body.indexOf(a.r) - body.indexOf(b.r));
-  out.missing = order.filter(s => !isOut(s) && !used.has(s));
-  out.apart = apart.filter(s => !isOut(s) && !used.has(s));
-  return out;
+  pairs.sort((a, b) => body.indexOf(a.r) - body.indexOf(b.r));
+  const left = s => !isOut(s) && !used.has(s);
+  return { pairs, nameDiff, unknown, missing: order.list.filter(left), apart: order.apart.filter(left) };
 }
 
 /* 違うマスを出す。expect(生徒, 列) はアプリの結果。1行ずれていそうなら shift に、始まりの生徒と向きを入れる */

@@ -67,7 +67,6 @@ function toast(msg) {
 const option = (v, t, now) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(t)}</option>`;
 
 const today = () => new Date().toLocaleDateString('sv');
-const allStudents = d => d.classes.flatMap(c => c.students);
 
 const fullPoints = vpId => shownItems().filter(i => i.vp === vpId).reduce((a, i) => a + i.max * i.weight, 0);
 
