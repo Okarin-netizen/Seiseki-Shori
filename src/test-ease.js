@@ -115,6 +115,8 @@ const openFold = require('./test-open.js');
   for (const t of ['settings', 'roster', 'check', 'result', 'data']) { await tab(t); assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '横にはみ出す: ' + t); }
   // 字は日本語のフォントで出る(中国語の字形にならない)
   await tab('attend'); await page.selectOption('#classSel', { label: '1組' });
+  /* GitHub で、字を調べる道具(CSS.enable)を足したときに「Unsafe attempt to load URL」が1度出た。アプリのエラーは、道具を使う前に確かめる */
+  assert.deepStrictEqual(errors, []);
   const cdp = await ctx.newCDPSession(page); await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
   const { root } = await cdp.send('DOM.getDocument');
   for (const s of ['h1', '#tabs button', '#main h2', '#main .note', '#grid .who', '#grid td.who', 'button.att[data-m="欠"]', '#btnSave']) {
@@ -122,7 +124,6 @@ const openFold = require('./test-open.js');
     const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
     assert(fonts.length && fonts.every(f => /BIZ UD|Meiryo|メイリオ|Hiragino|Yu Gothic|Noto Sans (CJK )?JP|IPA|MS P/.test(f.familyName)), `${s} が日本語のフォントでない: ${fonts.map(f => f.familyName)}`);
   }
-  assert.deepStrictEqual(errors, []);
   console.log('使いやすさのテスト OK 写真:', tmp);
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });
