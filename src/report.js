@@ -11,7 +11,7 @@ const tidy = v => String(Number(v.toFixed(2))); /* 重みを掛けた点の表�
 const meanText = m => String(Math.floor(m * 100 + 1e-6) / 100);
 
 /* ---------- 分布と平均 ---------- */
-const gradeKeys = key => (key === 'h' ? [5, 4, 3, 2, 1] : GRADES[data.settings.scale]);
+const gradeKeys = key => (key === 'h' ? HYOTEI : GRADES[data.settings.scale]);
 function trialNow() {
   const s = data.settings;
   if (trial && trial.book === data.id && trial.scale === s.scale) return trial;
@@ -41,7 +41,7 @@ ${viewTrial(everyone, dist)}
 <section><h2>${periodLabel(period)}の項目ごとの平均点</h2>
 ${items.length ? `<p class="note">点が入っている生徒だけの平均です(「免」・空欄・転出・授業を受けていない生徒は除く)。小数第2位から下は切り捨てです。</p>
 <div class="scroll"><table data-means><tr><th>観点</th><th>項目</th><th>満点</th>${groups.map(g => `<th>${esc(g.name)}</th>`).join('')}</tr>
-${items.map(i => `<tr><td>${esc(vpShort(s.viewpoints, i.vp))}</td><td>${/^\d$/.test(period) ? '' : `<span class="note">${periodLabel(String(i.term))}</span> `}${esc(i.name)}${i.weight > 0 ? '' : ' <span class="note">(参考)</span>'}</td><td class="num">${i.max}</td>${groups.map(g => mean(g, i)).join('')}</tr>`).join('')}</table></div>` : '<p>この期間の評価項目がありません。</p>'}</section>`;
+${items.map(i => `<tr><td>${esc(vpShort(s.viewpoints, i.vp))}</td><td>${isTermKey(period) ? '' : `<span class="note">${termLabel(i.term)}</span> `}${esc(i.name)}${i.weight > 0 ? '' : ' <span class="note">(参考)</span>'}</td><td class="num">${i.max}</td>${groups.map(g => mean(g, i)).join('')}</tr>`).join('')}</table></div>` : '<p>この期間の評価項目がありません。</p>'}</section>`;
 }
 function viewTrial(everyone, dist) {
   const s = data.settings, t = trialNow(), next = trialSettings(), g = GRADES[s.scale], byRate = s.basis === 'rate';
@@ -52,7 +52,7 @@ function viewTrial(everyone, dist) {
   const row = c => `<tr><td>${esc(c.label)}</td>${[...gradeKeys(c.key), ''].map(k => { const a = now[c.key][k], b = then[c.key][k]; return `<td class="num">${k === '' ? '空欄' : k}: ${a === b ? `${a}人` : `${a} → <b>${b}人</b>`}</td>`; }).join('')}</tr>`;
   return `<section><details id="trial"${same ? '' : ' open'}><summary><b>基準を変えると人数がどう変わるか試す</b><span class="note">試すだけなら、評価は変わりません</span></summary>
 <p>${byRate ? g.slice(0, -1).map((x, i) => `<label>${x} の下限 ${input('rate', i)} %</label>`).join('') : '<span class="note">得点の合計で決める設定なので、ここで試せるのは評定の範囲だけです。基準点は「基準の設定」で変えます。</span>'}</p>
-<p>評定の下限(評価の点の合計): ${[5, 4, 3, 2].map((x, i) => `<label>${x} ${input('h', i)}</label>`).join('')}</p>
+<p>評定の下限(評価の点の合計): ${HYOTEI.slice(0, 4).map((x, i) => `<label>${x} ${input('h', i)}</label>`).join('')}</p>
 ${bad ? '<div class="alert bad">左から順に小さくなる数値を入れてください。観点の数を変えたときは、先に「基準の設定」で評定の範囲を直してください。</div>' : ''}
 ${then ? `<div class="scroll"><table id="trialResult">${columns().map(row).join('')}</table></div><p class="note">${data.classes.length > 1 ? esc(gradeView().label) : '全員'}の人数です。手で直した評価は変わりません。</p>` : ''}
 ${same ? '' : `<p>${then ? '<button data-act="trialApply">この基準に変える</button> ' : ''}<button data-act="trialReset">今の基準に戻す</button>${then ? ' <span class="note">すべての期間の評価に効きます。</span>' : ''}</p>`}</details></section>`;
@@ -69,7 +69,7 @@ function viewSheet() {
   const r = ev(st), s = data.settings, state = stateOf(st);
   const fixes = [...s.viewpoints.map(v => ({ name: v.name, from: r.vp[v.id].auto, to: r.vp[v.id].override })), { name: '評定', from: r.hyoteiAuto, to: r.hyoteiOverride }].filter(x => x.to);
   return `<section class="noprint"><div class="bar"><button data-act="sheetMove" data-d="-1"${at ? '' : ' disabled'}>← 前</button>
-<label>生徒 <select data-act="sheetPick">${list.map(x => `<option value="${x.id}"${x === st ? ' selected' : ''}>${esc(fullName(x))}</option>`).join('')}</select></label>
+<label>生徒 <select data-act="sheetPick">${studentOptions(list, st.id)}</select></label>
 <button data-act="sheetMove" data-d="1"${at < list.length - 1 ? '' : ' disabled'}>次 →</button><button class="primary" data-act="print">この1枚を印刷</button>
 <span class="note">期間は上の「期間」で変えます。メモは載りませんが、直した理由は載ります。</span></div></section>
 <section class="paper" id="sheet"><h2>${paperTitle('評価の内訳')}</h2>
@@ -82,10 +82,10 @@ ${fixes.length ? `<div class="part"><h3>手で直した所</h3><p>${fixes.map(x 
 }
 const verdict = x => `<b>${x.grade || '—'}</b>${x.override ? `(手で直した。自動では ${x.auto || '空欄'})` : ''}`;
 function scorePart(st, v, r) {
-  const x = r.vp[v.id], q = x.stats, s = data.settings, isTerm = /^\d$/.test(period);
+  const x = r.vp[v.id], q = x.stats, s = data.settings, isTerm = isTermKey(period);
   const rows = columnsOfItems().filter(i => i.vp === v.id).map(i => {
     const p = st.scores[i.id], has = typeof p === 'number', used = has && i.weight > 0;
-    return `<tr>${isTerm ? '' : `<td>${periodLabel(String(i.term))}</td>`}<td>${esc(i.name)}</td><td class="num">${p === '免' ? '免' : has ? p : '未入力'}</td><td class="num">${i.max}</td><td class="num">${i.weight > 0 ? i.weight : '参考'}</td><td class="num">${used ? `${tidy(p * i.weight)} / ${tidy(i.max * i.weight)}` : '—'}</td><td class="num">${has ? rateText(p / i.max * 100) + '%' : '—'}</td></tr>`;
+    return `<tr>${isTerm ? '' : `<td>${termLabel(i.term)}</td>`}<td>${esc(i.name)}</td><td class="num">${p === '免' ? '免' : has ? p : '未入力'}</td><td class="num">${i.max}</td><td class="num">${i.weight > 0 ? i.weight : '参考'}</td><td class="num">${used ? `${tidy(p * i.weight)} / ${tidy(i.max * i.weight)}` : '—'}</td><td class="num">${has ? rateText(p / i.max * 100) + '%' : '—'}</td></tr>`;
   }).join('');
   const points = s.basis === 'points' && x.cuts;
   const cuts = !x.cuts ? '' : points ? cutText(x.cuts, c => Number((c * q.allFull / 100).toFixed(4)) + '点', s.scale) + `(${tidy(q.allFull)}点満点)` : cutText(x.cuts, c => c + '%', s.scale);
@@ -95,7 +95,7 @@ function scorePart(st, v, r) {
 }
 /* 「学期の平均」で決めるとき。項目ごとの点は各学期の内訳で見る */
 function averageTable(parts, value, points) {
-  return `<table><tr><th>学期</th><th>${points ? '評価' : '評定'}</th>${points ? '<th>点</th>' : ''}<th>重み</th></tr>${parts.map(p => { const g = value(p.r); return `<tr><td>${periodLabel(String(p.term))}</td><td class="num">${g || '—'}</td>${points ? `<td class="num">${g ? points[g] : '—'}</td>` : ''}<td class="num">${p.w}</td></tr>`; }).join('')}</table>`;
+  return `<table><tr><th>学期</th><th>${points ? '評価' : '評定'}</th>${points ? '<th>点</th>' : ''}<th>重み</th></tr>${parts.map(p => { const g = value(p.r); return `<tr><td>${termLabel(p.term)}</td><td class="num">${g || '—'}</td>${points ? `<td class="num">${g ? points[g] : '—'}</td>` : ''}<td class="num">${p.w}</td></tr>`; }).join('')}</table>`;
 }
 function averagePart(v, r) {
   const x = r.vp[v.id], points = data.settings.gradePoints[data.settings.scale];
@@ -107,7 +107,7 @@ function hyoteiText(r) {
   const end = `評定 ${verdict({ grade: r.hyotei, auto: r.hyoteiAuto, override: r.hyoteiOverride })}`;
   if (r.parts) return averageTable(r.parts, p => p.hyotei) + `<p class="verdict">${end}${r.hyoteiMean == null ? '' : ` <span class="note">平均 ${meanText(r.hyoteiMean)} を四捨五入</span>`}</p>`;
   if (r.sum == null) return `<p class="verdict">${end} <span class="note">評価がそろわないため、自動の案は出ていません</span></p>`;
-  return `<p class="verdict">${end} <span class="note">評価の点の合計 ${s.viewpoints.map(v => `${r.vp[v.id].grade}(${points[r.vp[v.id].grade]})`).join(' + ')} = ${tidy(r.sum)}。基準 ${[5, 4, 3, 2].map((x, i) => `${x}: ${h[i]}以上`).join('、')}、1: それより下</span></p>`;
+  return `<p class="verdict">${end} <span class="note">評価の点の合計 ${s.viewpoints.map(v => `${r.vp[v.id].grade}(${points[r.vp[v.id].grade]})`).join(' + ')} = ${tidy(r.sum)}。基準 ${HYOTEI.slice(0, 4).map((x, i) => `${x}: ${h[i]}以上`).join('、')}、1: それより下</span></p>`;
 }
 
 /* ---------- 成績一覧(印刷用) ---------- */
@@ -115,12 +115,12 @@ function viewList() {
   const s = data.settings, refs = refTerms();
   return `<section class="noprint"><button class="primary" data-act="print">${isAll() && wholes().length < 2 ? '全クラスを印刷' : `${esc(viewName())}を印刷`}</button> <span class="note">A4の縦で、クラスごとに分かれます。* は手で直した評価です。メモは載りません。</span>${missingSetup()}</section>
 ${liveClasses(viewClasses()).map(c => `<section class="paper"><h2>${paperTitle('成績一覧')} ${esc(c.name)}</h2>${partialNote()}
-<table class="wide ledger"><thead><tr><th>番号</th><th>氏名</th>${s.viewpoints.map(v => `<th colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th>${periodLabel(String(t))}<br>評定</th>`).join('')}<th>${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th>備考</th></tr></thead>
+<table class="wide ledger"><thead><tr><th>番号</th><th>氏名</th>${s.viewpoints.map(v => `<th colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th>${termLabel(t)}<br>評定</th>`).join('')}<th>${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th>備考</th></tr></thead>
 ${c.students.map(st => {
     const r = ev(st), away = isAway(st), note = [awayText(st), !away && stateOf(st).hold ? '保留' : '', !away && st.skip ? '飛ばす' : '', !away && r.missing ? '未入力あり' : ''].filter(Boolean).join('、');
     const cells = away ? '<td></td>'.repeat(s.viewpoints.length * 2 + refs.length + 1)
       : s.viewpoints.map(v => { const x = r.vp[v.id]; return `<td class="num">${x.stats.rate === null ? '' : rateText(x.stats.rate) + '%'}</td><td class="g ${gradeClass(x.grade)}">${x.grade || '—'}${x.override ? '*' : ''}</td>`; }).join('') +
-        refs.map(t => `<td class="g" style="font-weight:400">${evaluatePeriod(st, data.items, s, String(t)).hyotei || '—'}</td>`).join('') + `<td class="g">${r.hyotei || '—'}${r.hyoteiOverride ? '*' : ''}</td>`;
+        refs.map(t => `<td class="g" style="font-weight:400">${evTerm(st, t).hyotei || '—'}</td>`).join('') + `<td class="g">${r.hyotei || '—'}${r.hyoteiOverride ? '*' : ''}</td>`;
     return `<tr><td class="num">${esc(noOf(st))}</td><td>${esc(st.name)}</td>${cells}<td>${note}</td></tr>`;
   }).join('')}</table></section>`).join('')}`;
 }
@@ -137,7 +137,7 @@ function verifyResult(c) {
   const cols = chosenColumns(), t = readSchoolTable(verify.text, c.students, data.settings.viewpoints, cols, verify.picked);
   if (!cols.length) return '<div class="alert bad">「コピーする列」を1つ以上選んでください。</div>';
   const who = list => list.map(s => esc(`${noOf(s)} ${s.name}`)).join('、');
-  const picks = `<p>校務の表の列: ${cols.map(k => `<label>${esc(k.label)} <select data-act="verifyCol" data-key="${k.key}"><option value="-1">比べない</option>${[...Array(t.width).keys()].map(i => `<option value="${i}"${i === t.map[k.key] ? ' selected' : ''}>${i + 1}列目 ${esc(t.head[i] || '')}</option>`).join('')}</select></label>`).join('')}</p>`;
+  const picks = `<p>校務の表の列: ${cols.map(k => `<label>${esc(k.label)} <select data-act="verifyCol" data-key="${k.key}"><option value="-1">比べない</option>${options([...Array(t.width).keys()].map(i => [i, `${i + 1}列目 ${t.head[i] || ''}`]), t.map[k.key])}</select></label>`).join('')}</p>`;
   if (t.count) return `${picks}<div class="alert bad" data-verdict="count">行の数が合わないため、比べられません。貼った表は${t.count.got}行、アプリの転記の表は${t.count.want}行です。全員分を選んだか確かめるか、番号か氏名の列も一緒にコピーしてください。</div>`;
   const results = new Map(c.students.map(s => [s, ev(s)]));
   const d = compareSchool(t, (s, key) => cellValue(results.get(s), key));
