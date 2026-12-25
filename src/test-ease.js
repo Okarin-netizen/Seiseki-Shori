@@ -32,7 +32,7 @@ const openFold = require('./test-open.js');
   await page.click('[data-act=impRun]');
 
   // 8 取り込んだあとは読み込みの欄をたたみ、生徒の一覧を見せる。開いた欄は、描き直しても開いたまま
-  assert.strictEqual(await isOpen('read'), false); assert(!(await text('#main')).includes('はじめての手順')); assert(await seen('[data-act=memo]'));
+  assert.strictEqual(await isOpen('read'), false); assert(await seen('[data-act=memo]'));
   await shot('8_roster');
   await page.click('[data-fold=read] summary'); await page.locator('[data-act=memo]').first().fill('x'); await page.click('h1'); await page.waitForTimeout(100);
   assert.strictEqual(await isOpen('read'), true);
@@ -43,7 +43,7 @@ const openFold = require('./test-open.js');
   await page.fill('#testName', '中間'); for (const v of ['v1', 'v2', 'v3']) await page.fill(`#testMax-${v}`, '50');
   await page.click('[data-act=testAdd]');
   const items = () => page.locator('#items').evaluate(e => e.open);
-  assert.strictEqual(await items(), true); await shot('2_before');
+  assert.strictEqual(await items(), false); await page.click('#items summary'); assert.strictEqual(await items(), true); await shot('2_before');
   /* 項目名を直してから、そのまま点のマスを押す。項目名も残り、マスからも外れない */
   await page.locator('[data-act=itemName]').first().fill('中間 直した');
   await page.locator('input.score').nth(3).click({ delay: 60 }); await page.waitForTimeout(150);
@@ -53,12 +53,13 @@ const openFold = require('./test-open.js');
   const top = await page.locator('#grid').evaluate(e => e.getBoundingClientRect().top + scrollY); assert(top < 310, `得点の表が下がりすぎ: ${top}`);
   await shot('2_after');
   await page.click('#items summary'); await page.waitForTimeout(100); assert.strictEqual(await items(), true);
-  await page.click('[data-act=itemsClose]'); await page.waitForTimeout(100);
-  assert.strictEqual(await items(), false); assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.r + document.activeElement.dataset.c), '00');
+  await page.locator('input.score').first().click(); await page.waitForTimeout(100); assert.strictEqual(await items(), false);
 
   // 5 全員が空欄のクラスでは、名前を並べずに人数でまとめる
+  await page.evaluate(() => { for (const s of data.classes[1].students) s.scores[data.items[0].id] = 30; changed(); });
   await page.selectOption('#classSel', { label: '2組' }); await tab('result');
   assert((await text('.before')).includes('得点が未入力の生徒: 全員(35人)')); assert(!(await text('.before')).includes('架空')); await shot('5_result');
+  await page.evaluate(() => { for (const s of data.classes[1].students) s.scores = {}; changed(); });
 
   // 4 貼り付け: 「欠」は「免」にするかを聞き、入れられない値は貼る前にどれかを出す
   const paste = (n, t) => page.locator('input.score').nth(n).evaluate((el, v) => {
@@ -84,7 +85,10 @@ const openFold = require('./test-open.js');
   await page.evaluate(() => { data.classes[1].students[4].flag = true; changed(); render(); });
   assert.strictEqual((await count()).filter(n => n === '2組').length, 1);
   await page.evaluate(() => { data.classes[2].students[0].scores[data.items[0].id] = 10; changed(); render(); });
-  assert.strictEqual((await count()).filter(n => n === '3組').length, 35); // 1人でも入れたら、残りの生徒を知らせる
+  assert.strictEqual((await count()).filter(n => n === '3組').length, 0); // 入れ始めたばかりの間は「入力中」として数えない
+  const put18 = n => page.evaluate(k => { data.classes[2].students.forEach((s, i) => { if (i < k) s.scores[data.items[0].id] = 33; else delete s.scores[data.items[0].id]; }); changed(); render(); }, n);
+  await put18(17); assert.strictEqual((await count()).filter(n => n === '3組').length, 0);
+  await put18(18); assert.strictEqual((await count()).filter(n => n === '3組').length, 17); // 半分を超えたら、残りの生徒を知らせる
   assert((await text('#blankClasses')).includes('2組・4組(70人)'));
   await page.selectOption('#classSel', { label: '4組' }); assert(!(await text('#main')).includes('確認が必要な生徒はいません'));
   /* 重み0の項目だけ、または「授業を受けていない」生徒の点だけのクラスは、点が入っていない扱い。「免」は入力に数える */

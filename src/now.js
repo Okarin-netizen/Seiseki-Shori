@@ -1,0 +1,105 @@
+/* 札の下の「いまここ」: どこまで終わったかを1行で出し、次へ進むボタンを1つだけ付ける。
+   クラスごとの点の入り具合も、ここで数える */
+let copied = null; /* 校務へのコピーの直後 { rows, first, next: 次のクラスの id } */
+let imported = 0; /* 名簿を取り込んだ直後の人数 */
+
+const tabName = key => TABS.find(t => t[0] === key)[1];
+const goButton = to => `<button class="next" data-act="go" data-to="${to}">${tabName(to)}へ</button>`;
+function goTab(to) {
+  tab = to; folds = {}; itemsOpen = false; imported = 0; exemptNote = false;
+}
+
+/* 点を入れる生徒。転出・授業を受けていない・保留の生徒は数えない */
+const scoringStudents = c => c.students.filter(s => !isAway(s) && !stateOf(s).hold);
+/* 項目ごとに、点(か「免」)が入った人数。半分より少ない項目は「入力中」とし、未入力として知らせない */
+function itemProgress(c, items = shownItems().filter(i => i.weight > 0)) {
+  const list = scoringStudents(c), total = list.length;
+  return items.map(item => {
+    const n = list.filter(s => s.scores[item.id] !== undefined).length;
+    return { item, n, total, doing: n * 2 < total };
+  });
+}
+const doingItems = c => new Set(itemProgress(c).filter(x => x.doing).map(x => x.item.id));
+/* 点も評価もまだ1つもないクラス。空の表やコピーのボタンを出さない */
+function isEmptyClass(c) {
+  const items = shownItems();
+  return !c.students.some(s => {
+    if (isAway(s)) return false;
+    if (items.some(i => s.scores[i.id] !== undefined)) return true;
+    const r = ev(s);
+    return !!r.hyotei || data.settings.viewpoints.some(v => r.vp[v.id].grade);
+  });
+}
+const noPoints = () => viewClasses().every(isEmptyClass);
+
+/* 先に進めない画面。理由と、行き先のボタンだけを出す */
+const emptyPage = (title, to) => `<section class="empty"><h2>${esc(title)}</h2><p><button class="primary" data-act="go" data-to="${to}">${tabName(to)}へ</button></p></section>`;
+const noRoster = () => emptyPage('まだ名簿がありません', 'roster');
+const noPointsPage = () => (periodTerms(data.settings, period).length ? emptyPage(`${viewName()}の${periodLabel(period)}は、まだ点が入っていません`, 'scores') : emptyPage('調査書に使う学期が選ばれていません', 'settings'));
+
+/* クラスの進み具合。kind は none(まだ) / doing(入力中) / gap(少し空いている) / full(全員入った) / done(確かめ終わった) */
+function classState(c) {
+  const list = itemProgress(c), open = list.filter(x => x.n < x.total);
+  const left = checkOfClass(c).filter(x => !isChecked(x)).length;
+  const kind = open.length && list.every(x => !x.n) ? 'none' : open.some(x => x.doing) ? 'doing' : !left ? 'done' : open.length ? 'gap' : 'full';
+  return { c, kind, open, left, gaps: open.reduce((a, x) => a + x.total - x.n, 0) };
+}
+function openText(open) {
+  return open.slice(0, 2).map(x => `「${x.item.name}」${x.n}/${x.total}人`).join('、') + (open.length > 2 ? `、ほか${open.length - 2}件` : '');
+}
+function stateWord(s) {
+  const at = s.open.find(x => x.n) || s.open[0];
+  return { none: 'まだ', doing: at && at.n ? `入力中 ${at.n}/${at.total}人` : `入力中(まだの項目 ${s.open.length}件)`, gap: `空き${s.gaps}か所`, full: `確かめる生徒 ${s.left}人`, done: '済み' }[s.kind];
+}
+
+function nowState() {
+  if (copied) {
+    const next = data.classes.find(c => c.id === copied.next);
+    return { stick: true, text: `${copied.rows}行をコピーしました。校務の表で1人目(${copied.first})のマスを選び、貼り付けます。終わったら「ファイルに保存」`, button: next ? `<button class="next" data-act="nextClass" data-id="${next.id}">次のクラス(${esc(next.name)})へ</button>` : '' };
+  }
+  if (!data.classes.length || (tab === 'roster' && importState) || (tab === 'scores' && scoreImport)) return null;
+  const bad = badCells()[0];
+  if (bad && tab !== 'scores') return { bad: true, text: `まだ入っていない点があります: ${badTitle(bad)}に「${bad.text}」`, button: '<button class="next" data-act="badGo">打ち直す</button>' };
+  const checking = tab === 'check' || tab === 'result', isTerm = /^\d$/.test(period), name = periodLabel(period);
+  if (checking && noPoints() && !(tab === 'check' && checkList().length)) return null;
+  const got = imported ? `${imported}人を取り込みました。` : '';
+  if (!shownItems().length) {
+    if (!isTerm) return { text: `${name}に使うテストや提出物が、まだありません。上の「期間」で学期を選ぶと足せます` };
+    if (tab === 'scores') return { text: 'テストや提出物を1つ足すと、点を入れる表が出ます' };
+    return { text: `${got || `${allStudents(data).length}人の名簿が入っています。`}次は、テストや提出物を足して点を入れます`, button: goButton('scores') };
+  }
+  const empty = emptyTerms();
+  if (empty.length) return { text: `${name}は途中の結果です。${empty.map(t => periodLabel(String(t))).join('・')}の点がまだありません` };
+  const list = liveClasses(viewClasses()).filter(c => c.students.length).map(classState);
+  if (!list.length) return null;
+  const go = to => (to === tab ? '' : goButton(to));
+  if (list.length > 1) {
+    const to = list.some(s => s.kind === 'none' || s.kind === 'doing') ? 'scores' : list.some(s => s.kind !== 'done') ? 'check' : 'result';
+    return { text: got + list.map(s => `${s.c.name} ${stateWord(s)}`).join('、'), button: go(to) };
+  }
+  const s = list[0], who = got + s.c.name;
+  if (s.kind === 'none') return tab === 'scores' ? { text: `${who}の点を入れます。点を打って Enter を押すと、次の生徒へ進みます` } : { text: `${who}は、まだ点が入っていません`, button: go('scores') };
+  if (s.kind === 'doing') return { text: `${who}の点を入れています。${openText(s.open)}`, aside: tab === 'scores' ? '全員入れると、次は「3 要確認」です' : '', button: go('scores') };
+  if (s.kind === 'done') return { text: `${who}は確かめ終わりました。校務に貼れます`, button: go('result') };
+  return { text: `${who}は${s.kind === 'gap' ? `、あと${s.gaps}か所が空いています(${openText(s.open)})` : '全員入りました'}。確かめる生徒が${s.left}人います`, button: go('check') };
+}
+function showNow() {
+  const s = nowState(), box = $('#now');
+  box.className = s ? (s.stick ? 'stick' : s.bad ? 'bad' : '') : '';
+  document.documentElement.style.setProperty('--top', `${$('header').offsetHeight}px`);
+  box.innerHTML = s ? `<b>いまここ</b><span>${esc(s.text)}</span>${s.aside ? `<span class="note">${esc(s.aside)}</span>` : ''}${s.button || ''}` : '';
+}
+
+const nowClicks = {
+  go: el => { goTab(el.dataset.to); scrollTo(0, 0); },
+  nextClass: el => {
+    const id = el.dataset.id;
+    if (!isAll()) { classId = id; autosave(); scrollTo(0, 0); return; }
+    setTimeout(() => { const e = $(`section[data-class="${id}"]`); if (e) { e.style.scrollMarginTop = `${$('header').offsetHeight}px`; e.scrollIntoView(); } }, 0);
+  },
+  badGo: () => {
+    const b = badCells()[0], st = findStudent(b.id);
+    goTab('scores'); period = String(itemById(b.item).term); classId = classOf(st).id;
+    setTimeout(() => { const e = scoreInput(b); if (e) { padGrid(); e.focus(); e.select(); } }, 0);
+  }
+};

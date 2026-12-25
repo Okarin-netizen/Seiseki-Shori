@@ -6,6 +6,7 @@ const build = () => read('template.html')
   .replace('//@@STORE', () => read('store.js'))
   .replace('//@@LOCK', () => read('lock.js'))
   .replace('//@@ATTEND', () => read('attend.js'))
+  .replace('//@@NOW', () => read('now.js'))
   .replace('//@@REPORT', () => read('report.js'))
   .replace('//@@MERGE', () => read('merge.js'))
   .replace('//@@UI', () => read('ui.js'));

@@ -124,7 +124,7 @@ assert.deepStrictEqual(copied, [{ id: 'n0', name: '2学期中間', vp: 'v1', ter
   await page.click('[data-act=itemCopy]');
   assert.deepStrictEqual((await items()).map(i => i[0]), ['中間テスト 知識', '中間テスト 思考']);
   assert.deepStrictEqual((await scores())['見本 一郎'], ['', '']);
-  await page.click('[data-act=itemCopy]'); assert.strictEqual((await items()).length, 2); // 2回押しても増えない
+  await page.click('#items summary'); await page.click('[data-act=itemCopy]'); assert.strictEqual((await items()).length, 2); // 2回押しても増えない
   await page.evaluate(() => { document.querySelector('#items').open = true; });
   await page.fill('#testName', '期末テスト'); await page.fill('#testMax-v1', '60'); await page.fill('#testMax-v2', '40'); await page.click('[data-act=testAdd]');
   assert.deepStrictEqual((await items()).slice(2), [['期末テスト 知識', 'v1', 60], ['期末テスト 思考', 'v2', 40]]);

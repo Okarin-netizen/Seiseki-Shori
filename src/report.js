@@ -1,4 +1,4 @@
-/* 「5 結果・書き出し」の画面: 分布と平均、1人分の内訳、成績一覧、校務との照らし合わせ */
+/* 「4 結果・書き出し」の画面: 分布と平均、1人分の内訳、成績一覧、校務との照らし合わせ */
 let resultView = 'transfer';
 let sheetId = null;
 let trial = null; /* 試している基準 { book, scale, rate, h } */
@@ -51,9 +51,9 @@ function viewTrial(everyone, dist) {
   const now = dist(everyone), then = bad || same ? null : dist(everyone, next);
   const row = c => `<tr><td>${esc(c.label)}</td>${[...gradeKeys(c.key), ''].map(k => { const a = now[c.key][k], b = then[c.key][k]; return `<td class="num">${k === '' ? '空欄' : k}: ${a === b ? `${a}人` : `${a} → <b>${b}人</b>`}</td>`; }).join('')}</tr>`;
   return `<section><details id="trial"${same ? '' : ' open'}><summary><b>基準を変えると人数がどう変わるか試す</b><span class="note">試すだけなら、評価は変わりません</span></summary>
-<p>${byRate ? g.slice(0, -1).map((x, i) => `<label>${x} の下限 ${input('rate', i)} %</label>`).join('') : '<span class="note">得点の合計で決める設定なので、ここで試せるのは評定の範囲だけです。基準点は「1 設定」で変えます。</span>'}</p>
+<p>${byRate ? g.slice(0, -1).map((x, i) => `<label>${x} の下限 ${input('rate', i)} %</label>`).join('') : '<span class="note">得点の合計で決める設定なので、ここで試せるのは評定の範囲だけです。基準点は「基準の設定」で変えます。</span>'}</p>
 <p>評定の下限(評価の点の合計): ${[5, 4, 3, 2].map((x, i) => `<label>${x} ${input('h', i)}</label>`).join('')}</p>
-${bad ? '<div class="alert bad">左から順に小さくなる数値を入れてください。観点の数を変えたときは、先に「1 設定」で評定の範囲を直してください。</div>' : ''}
+${bad ? '<div class="alert bad">左から順に小さくなる数値を入れてください。観点の数を変えたときは、先に「基準の設定」で評定の範囲を直してください。</div>' : ''}
 ${then ? `<div class="scroll"><table id="trialResult">${columns().map(row).join('')}</table></div><p class="note">${data.classes.length > 1 ? esc(gradeView().label) : '全員'}の人数です。手で直した評価は変わりません。</p>` : ''}
 ${same ? '' : `<p>${then ? '<button data-act="trialApply">この基準に変える</button> ' : ''}<button data-act="trialReset">今の基準に戻す</button>${then ? ' <span class="note">すべての期間の評価に効きます。</span>' : ''}</p>`}</details></section>`;
 }
@@ -168,7 +168,7 @@ const reportClicks = {
   trialReset: () => { trial = null; },
   trialApply: () => {
     const next = trialSettings();
-    data.settings.rateCuts = next.rateCuts; data.settings.hyotei = next.hyotei;
+    data.settings.rateCuts = next.rateCuts; data.settings.hyotei = next.hyotei; data.settings.cutsOk = true;
     trial = null; changed();
   },
   sheetOpen: el => { tab = 'result'; resultView = 'sheet'; sheetId = el.dataset.id; window.scrollTo(0, 0); },
