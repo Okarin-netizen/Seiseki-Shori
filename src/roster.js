@@ -1,0 +1,134 @@
+/* 「1 名簿」の画面と、生徒を1人ずつ直す・足す操作 */
+const HOWTO = `<details><summary>よくある場面での操作(保留・飛ばす・気になるの使い分け)</summary><table>
+<tr><th>場面</th><th>操作</th></tr>
+<tr><td>長欠でほとんど受けていない</td><td>判定を「保留」にする。得点の入力は不要</td></tr>
+<tr><td>長欠だが一部は受けている</td><td>受けていない項目を、まとめて「免」にする</td></tr>
+<tr><td>特別支援の生徒が、交流学級で授業を受けている</td><td>「1 名簿」で交流学級を選ぶ。その学級の生徒と一緒に成績を付けられる</td></tr>
+<tr><td>特別支援の生徒が、交流学級で授業を受けていない</td><td>「1 名簿」で「授業を受けていない」を選ぶ。成績の対象から外れる</td></tr>
+<tr><td>特別支援で、校務には入力しない</td><td>転記を「飛ばす」にする。基準と判定は同じ</td></tr>
+<tr><td>出席数が気になる</td><td>「気になる」を「あり」にしてメモを書く</td></tr>
+<tr><td>1回だけ欠席した</td><td>そのセルに「免」と入れる</td></tr></table></details>`;
+/* 保留などを付けた生徒の行にだけ、何が起きるかを出す */
+const FLAG_NOTES = { hold: () => `保留: ${periodLabel(period)}の評価を自動で出しません`, skip: () => '飛ばす: 校務に貼る表から外します', flag: () => '気になる: 「3 要確認」に出します', moved: () => '転出: 名簿に残し、要確認と校務に貼る表から外します' };
+const flagOn = (s, key) => (key === 'hold' ? stateOf(s).hold : s[key]);
+const flagNotes = s => Object.keys(FLAG_NOTES).filter(k => flagOn(s, k)).map(k => `<div class="note">${FLAG_NOTES[k]()}</div>`).join('');
+function viewRoster() {
+  const c = cls();
+  const students = viewStudents();
+  const classList = `<datalist id="classNames">${data.classes.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>`;
+  const row = s => s.id === editId
+    ? `<tr class="editing">${classCell(s)}<td><input id="edSid" value="${esc(s.sid)}" size="6" aria-label="学籍番号"></td><td><input id="edNo" value="${esc(s.no)}" size="4" aria-label="番号"></td><td><input id="edName" value="${esc(s.name)}" size="14" aria-label="氏名"></td><td colspan="2">組 <input id="edClass" list="classNames" value="${esc(classOf(s).name)}" size="8"></td><td class="acts"><button class="primary" data-act="stSave" data-id="${s.id}">保存</button> <button data-act="stCancel">やめる</button></td></tr>`
+    : `<tr>${classCell(s)}<td>${esc(s.sid)}</td><td>${esc(noOf(s))}</td><td>${esc(s.name)}${isAway(s) ? ` <span class="tag skip">${awayText(s)}</span>` : ''}${s.kr ? ` <span class="note">${esc(s.home)}</span>` : ''}</td><td>${settingSelects(s)}${movedChip(s)}${flagNotes(s)}</td><td><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" size="24"></td><td class="acts"><button data-act="stEdit" data-id="${s.id}">直す</button> <button class="danger" data-act="stDel" data-id="${s.id}">消す</button></td></tr>`;
+  const moved = students.filter(s => s.moved).length;
+  const table = students.length || c ? `<section><h2>${esc(viewName())}の生徒(${students.length}人${moved ? `・うち転出 ${moved}人` : ''})</h2>
+<div class="scroll"><table class="ledger"><tr>${classHead()}<th>学籍番号</th><th>番号</th><th>氏名</th><th>この生徒の扱い(押すと切り替え)</th><th>メモ</th><th></th></tr>
+${students.map(row).join('')}
+</table></div>
+<p class="addrow"><b>1人足す(転入など)</b> <label>学籍番号 <input id="addSid" size="6"></label> <label>番号 <input id="addNo" size="4"></label> <label>氏名 <input id="addName" size="14"></label> <label>組 <input id="addClass" list="classNames" value="${esc(c ? c.name : '')}" size="8"></label> <button data-act="stAdd">足す</button></p>${classList}
+<p><button data-act="rosterSave">名簿を CSV で保存(ほかの先生に配る)</button>${c ? ' <button data-act="classRename">クラス名を変える</button> <button class="danger" data-act="classDel">このクラスを削除</button>' + ` <label><input type="checkbox" data-act="special"${isSupport(c) ? ' checked' : ''}> この学級は特別支援学級</label>` : ''}</p></section>` : '';
+  const mixed = data.grade !== '複数学年' && wholes().length > 1 ? '<div class="alert">このデータには2つ以上の学年が入っています。「全体」は学年ごとに分けて出しますが、評価項目はすべての学年で共通です。学年ごとに別のテストを入れるときは、「データと控え」の「別の学年・教科のデータを作る」を押してから名簿を読み込み、取り込む学年を選んでください。</div>' : '';
+  if (importState) return viewImport() + table;
+  const start = !data.classes.length;
+  const read = `<div class="ways"><div><h3>名簿のファイルがある</h3><p class="note">校務から出した CSV か Excel(.xlsx)。組の列があれば、全クラスを一度に読み込めます</p><p><button class="primary" data-act="rosterPick">名簿のファイルを選ぶ</button></p></div>
+<div><h3>Excel の表をコピーしてある</h3><textarea id="paste" placeholder="ここに貼り付けます(番号と氏名の列)"></textarea><p><button data-act="pasteRead">貼り付けた内容を読む</button></p></div>
+${start ? '<div><h3>前の続きをする</h3><p class="note">保存した「.seiseki」のファイル</p><p><button data-act="fileOpen">保存したファイルを開く</button></p></div>' : ''}</div>
+<p class="small"><span class="note">使う前に試す</span> <button data-act="sample">架空の見本データで試す</button> <span class="note">名簿を作るとき</span> <button data-act="template">名簿のひな形(Excel)をダウンロード</button></p>`;
+  return `<section>${start ? '<h2>名簿を読み込んで始めます</h2>' + read : fold('read', '名簿を読み込む', data.isSample ? '実際の名簿は、ここを押して読み込みます' : '入れ直すときや、クラスを足すときに押します', read)}
+${mixed}</section>${viewSupport()}${table}`;
+}
+const movedChip = s => `<label class="chip" title="${FLAG_NOTES.moved()}"><input type="checkbox" data-act="flagSel" data-key="moved" data-id="${s.id}"${s.moved ? ' checked' : ''}>転出</label>`;
+const settingSelects = s => [['hold', '保留'], ['skip', '飛ばす'], ['flag', '気になる']].map(([key, label]) => `<label class="chip" title="${FLAG_NOTES[key]()}"><input type="checkbox" data-act="flagSel" data-key="${key}" data-id="${s.id}"${flagOn(s, key) ? ' checked' : ''}>${label}</label>`).join('');
+
+/* 番号の順の位置に入れる(番号が数字でなければ最後)。交流の生徒は、ほかの生徒の後ろに並べる */
+function place(list, student) {
+  const i = list.findIndex(x => (!!x.kr === !!student.kr ? Number(x.no) > Number(student.no) : x.kr));
+  list.splice(i < 0 ? list.length : i, 0, student);
+}
+function classNamed(name) {
+  let c = data.classes.find(x => x.name === name);
+  if (!c) { c = { id: uid('c'), name, students: [] }; data.classes.push(c); sortClasses(); }
+  return c;
+}
+/* 「直す」「1人足す」の入力。おかしいときは知らせて null */
+function studentInput(prefix, self) {
+  const no = $(`#${prefix}No`).value.normalize('NFKC').trim();
+  const name = $(`#${prefix}Name`).value.trim();
+  const raw = $(`#${prefix}Class`).value.normalize('NFKC').trim();
+  const cname = /^\d+$/.test(raw) ? `${Number(raw)}組` : raw;
+  if (!name) { toast('氏名を入れてください。'); return null; }
+  if (!cname) { toast('組を入れてください。'); return null; }
+  const c = data.classes.find(x => x.name === cname);
+  const same = no && c && c.students.find(s => s !== self && s.no === no && !s.kr && !(self && self.kr));
+  if (same && !confirm(`${cname}には番号 ${no}の生徒がいます(${same.name})。同じ番号のまま入れますか?`)) return null;
+  const sid = $(`#${prefix}Sid`).value.normalize('NFKC').trim();
+  const other = sid && data.classes.flatMap(k => k.students).find(s => s !== self && s.sid === sid);
+  if (other) { toast(`学籍番号 ${sid} は ${other.name} が使っています。`); return null; }
+  return { sid, no, name, cname };
+}
+function buildRosterCsv() {
+  /* 交流の生徒は所属の学級で書き、交流学級の列に今の学級を入れる(読み込むと元どおりになる) */
+  const any = allStudents(data).some(s => s.kr || s.off);
+  const rows = [['学籍番号', '組', '番号', '氏名', '転出', ...(any ? ['交流学級'] : [])]];
+  for (const c of data.classes) for (const s of c.students) rows.push([s.sid, s.kr ? s.home : c.name, s.no, s.name, s.moved ? '転出' : '', ...(any ? [s.off ? '授業を受けていない' : s.kr ? c.name : ''] : [])]);
+  return '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
+
+/* ---------- 操作 ---------- */
+const rosterChanges = {
+  memo: el => { findStudent(el.dataset.id).memo = el.value; },
+  flagSel: el => {
+    const st = findStudent(el.dataset.id), on = el.checked;
+    if (el.dataset.key === 'hold') editState(st).hold = on; else st[el.dataset.key] = on;
+  },
+  special: el => { cls().special = el.checked; }
+};
+const rosterClicks = {
+  rosterPick: () => { $('#rosterFile').click(); return false; },
+  stEdit: el => { editId = el.dataset.id; },
+  stCancel: () => { editId = null; },
+  stSave: el => {
+    const s = findStudent(el.dataset.id), v = studentInput('ed', s);
+    if (!v) return false;
+    const from = classOf(s), moveTo = v.cname !== from.name, renumber = v.no !== s.no;
+    s.name = v.name; s.no = v.no; s.sid = v.sid;
+    if (moveTo || renumber) {
+      from.students = from.students.filter(x => x !== s);
+      const to = classNamed(v.cname);
+      if (moveTo) {
+        s.home = s.home || from.name;
+        if (s.home === to.name) delete s.home;
+        /* 特別支援学級からほかの学級へ移したら、交流の生徒として扱う */
+        s.kr = !!s.home && !isSupport(to) && (s.kr || isSupport(from)); delete s.after;
+        if (!isSupport(to)) s.off = false;
+        if (!from.students.length && !from.lessons) data.classes = data.classes.filter(c => c !== from);
+        if (!isAll()) classId = to.id;
+      }
+      place(to.students, s);
+    }
+    editId = null; changed();
+  },
+  stDel: el => {
+    const s = findStudent(el.dataset.id), c = classOf(s);
+    if (!confirm(`${c.name} ${s.no} ${s.name} を名簿から消しますか?得点・出欠・設定も消えます(直後の「元に戻す」か「データと控え」で戻せます)。転出した生徒は「転出」を使うと残せます。`)) return false;
+    c.students = c.students.filter(x => x !== s); changed();
+  },
+  stAdd: () => {
+    const v = studentInput('add');
+    if (!v) return false;
+    const c = classNamed(v.cname);
+    place(c.students, Object.assign(newStudent(v.no, v.name), { sid: v.sid }));
+    if (!isAll()) classId = c.id;
+    changed(); toast(`${c.name} ${v.no} ${v.name} を足しました。`);
+  },
+  rosterSave: () => download(fileLabel('名簿', today()) + '.csv', buildRosterCsv(), 'text/csv'),
+  template: () => download('名簿のひな形.xlsx', rosterTemplate(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+  classRename: () => {
+    const name = prompt('クラス名', cls().name);
+    if (name && name.trim()) { if (data.classes.some(c => c !== cls() && c.name === name.trim())) return toast('同じ名前のクラスがあります。'); cls().name = name.trim(); sortClasses(); changed(); }
+  },
+  classDel: () => {
+    const guests = cls().students.filter(s => s.kr).length;
+    if (!confirm(`「${cls().name}」の名簿・得点・出欠を削除しますか?${guests ? `交流の生徒${guests}人の分も消えます。` : ''}(直後の「元に戻す」か「データと控え」で戻せます)`)) return;
+    data.classes = data.classes.filter(c => c !== cls()); classId = null; changed();
+  }
+};

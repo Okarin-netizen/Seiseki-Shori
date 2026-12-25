@@ -1819,6 +1819,7 @@ const mergeClicks = {
 
 </script>
 <script id="ui">
+/* 画面のどこからも使う、今の状態と小さな道具(今のデータ、選んでいるクラス・期間・生徒の名前の出し方) */
 const $ = s => document.querySelector(s);
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let seq = 0;
@@ -1826,6 +1827,76 @@ const uid = p => p + Date.now().toString(36) + (seq++).toString(36);
 /* 番号の札は、左から順にたどる。番号のない札は、必要なときだけ開く */
 const TABS = [['roster', '1 名簿'], ['scores', '2 得点'], ['check', '3 要確認'], ['result', '4 結果・書き出し'], ['attend', '出欠'], ['settings', '基準の設定'], ['data', 'データと控え']];
 
+let data = emptyData();
+let tab = 'settings';
+let classId = null;
+let unsaved = false;
+let importState = null;
+let scoreImport = null;
+let period = '1';
+let fileName = '';
+let pasteLog = null;
+let checkFilter = '';
+let editId = null;
+let bads = []; /* 打ち間違えて、まだ入っていない点 { id, item, text } */
+let folds = {}; /* 先生が自分で開け閉めした欄。画面を移ると初めの形に戻る */
+const gradeClass = g => (!g ? 'gN' : g[0] === 'A' ? 'gA' : g[0] === 'C' ? 'gC' : '');
+let storageBroken = false;
+
+/* 表示の対象。classId が 'all'(学年が混ざったデータでは 'all2' など)なら全クラス(cls() は null) */
+const wholes = () => wholeViews(data.classes, data.grade);
+function whole() {
+  if (!/^all\d?$/.test(classId || '')) return null;
+  const list = wholes();
+  return list.find(w => w.key === classId) || list.find(w => w.key === 'all' + data.grade[0]) || list[0] || null;
+}
+const isAll = () => !!whole();
+/* 今見ているクラスの学年の全クラス(分布と CSV に使う) */
+const gradeView = () => whole() || wholes().find(w => w.classes.includes(cls())) || { label: cls().name, classes: [cls()] };
+const cls = () => (isAll() ? null : data.classes.find(c => c.id === classId) || data.classes[0] || null);
+const viewClasses = () => (isAll() ? whole().classes : cls() ? [cls()] : []);
+const viewStudents = () => viewClasses().flatMap(c => c.students);
+const viewName = () => (isAll() ? whole().label : cls().name);
+const classOf = st => data.classes.find(c => c.students.includes(st));
+const classHead = () => (isAll() ? '<th>組</th>' : '');
+const classCell = st => (isAll() ? `<td>${esc(classOf(st).name)}</td>` : '');
+/* 交流の生徒の番号は元の学級のものなので、「交流1」のように出す */
+const noOf = st => (st.kr ? '交流' : '') + st.no;
+const awayText = st => (st.moved ? '転出' : st.off ? '授業を受けていない' : '');
+const fullName = st => `${isAll() ? classOf(st).name + ' ' : ''}${noOf(st)} ${st.name}`;
+/* 授業を受けていない生徒だけの学級は、結果に出さない */
+const liveClasses = list => { const live = list.filter(c => !c.students.length || c.students.some(s => !s.off)); return live.length ? live : list; };
+const sortClasses = () => data.classes.sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true }));
+const ev = s => evaluatePeriod(s, data.items, data.settings, period);
+const stateOf = s => periodState(s, period);
+const editState = s => s.periods[period] || (s.periods[period] = { hold: false, override: {}, reason: '', checked: '' });
+const periodLabel = key => (periodList(data.settings).find(p => p.key === key) || {}).label || '';
+const shownItems = () => data.items.filter(i => periodTerms(data.settings, period).includes(i.term));
+const columnsOfItems = () => data.settings.viewpoints.flatMap(v => shownItems().filter(i => i.vp === v.id).sort((a, b) => a.term - b.term));
+const findStudent = id => data.classes.flatMap(c => c.students).find(s => s.id === id);
+const vpName = id => (data.settings.viewpoints.find(v => v.id === id) || {}).name || '';
+
+/* 押すと開く欄。描き直しても、先生が開け閉めしたままにする */
+const fold = (key, title, note, body, open = false) => `<details data-fold="${key}"${folds[key] ?? open ? ' open' : ''}><summary><b>${title}</b><span class="note">${note}</span></summary>${body}</details>`;
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.style.display = 'none'; }, 5000);
+}
+const option = (v, t, now) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(t)}</option>`;
+
+const today = () => new Date().toLocaleDateString('sv');
+const allStudents = d => d.classes.flatMap(c => c.students);
+
+const fullPoints = vpId => shownItems().filter(i => i.vp === vpId).reduce((a, i) => a + i.max * i.weight, 0);
+
+const numberOr = (v, d) => (v === '' || !isFinite(Number(v)) ? d : Number(v));
+const itemById = id => data.items.find(i => i.id === id);
+const hasScores = itemId => data.classes.some(c => c.students.some(s => s.scores[itemId] !== undefined));
+
+/* データの形。新しいデータを作り、読み込んだデータは形を確かめて足りない所を初期値で埋める */
 function emptyData() { return { app: 'seiseki', version: 1, id: uid('d'), year: schoolYear(new Date()), grade: '', subject: '', settings: defaultSettings(), items: [], classes: [], isSample: false }; }
 function newStudent(no, name) { return { id: uid('s'), no, name, sid: '', skip: false, moved: false, off: false, kr: false, flag: false, memo: '', scores: {}, periods: {} }; }
 
@@ -1891,67 +1962,7 @@ function normalize(raw) {
   return d;
 }
 
-let data = emptyData();
-let tab = 'settings';
-let classId = null;
-let unsaved = false;
-let importState = null;
-let scoreImport = null;
-let period = '1';
-let fileName = '';
-let pasteLog = null;
-let checkFilter = '';
-let editId = null;
-let itemsOpen = false;
-let bads = []; /* 打ち間違えて、まだ入っていない点 { id, item, text } */
-let exemptNote = false; /* 打った「欠」を「免」として入れたことの知らせ */
-let folds = {}; /* 先生が自分で開け閉めした欄。画面を移ると初めの形に戻る */
-const gradeClass = g => (!g ? 'gN' : g[0] === 'A' ? 'gA' : g[0] === 'C' ? 'gC' : '');
-let storageBroken = false;
-
-/* 表示の対象。classId が 'all'(学年が混ざったデータでは 'all2' など)なら全クラス(cls() は null) */
-const wholes = () => wholeViews(data.classes, data.grade);
-function whole() {
-  if (!/^all\d?$/.test(classId || '')) return null;
-  const list = wholes();
-  return list.find(w => w.key === classId) || list.find(w => w.key === 'all' + data.grade[0]) || list[0] || null;
-}
-const isAll = () => !!whole();
-/* 今見ているクラスの学年の全クラス(分布と CSV に使う) */
-const gradeView = () => whole() || wholes().find(w => w.classes.includes(cls())) || { label: cls().name, classes: [cls()] };
-const cls = () => (isAll() ? null : data.classes.find(c => c.id === classId) || data.classes[0] || null);
-const viewClasses = () => (isAll() ? whole().classes : cls() ? [cls()] : []);
-const viewStudents = () => viewClasses().flatMap(c => c.students);
-const viewName = () => (isAll() ? whole().label : cls().name);
-const classOf = st => data.classes.find(c => c.students.includes(st));
-const classHead = () => (isAll() ? '<th>組</th>' : '');
-const classCell = st => (isAll() ? `<td>${esc(classOf(st).name)}</td>` : '');
-/* 交流の生徒の番号は元の学級のものなので、「交流1」のように出す */
-const noOf = st => (st.kr ? '交流' : '') + st.no;
-const awayText = st => (st.moved ? '転出' : st.off ? '授業を受けていない' : '');
-const fullName = st => `${isAll() ? classOf(st).name + ' ' : ''}${noOf(st)} ${st.name}`;
-/* 授業を受けていない生徒だけの学級は、結果に出さない */
-const liveClasses = list => { const live = list.filter(c => !c.students.length || c.students.some(s => !s.off)); return live.length ? live : list; };
-const sortClasses = () => data.classes.sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true }));
-const ev = s => evaluatePeriod(s, data.items, data.settings, period);
-const stateOf = s => periodState(s, period);
-const editState = s => s.periods[period] || (s.periods[period] = { hold: false, override: {}, reason: '', checked: '' });
-const periodLabel = key => (periodList(data.settings).find(p => p.key === key) || {}).label || '';
-const shownItems = () => data.items.filter(i => periodTerms(data.settings, period).includes(i.term));
-const columnsOfItems = () => data.settings.viewpoints.flatMap(v => shownItems().filter(i => i.vp === v.id).sort((a, b) => a.term - b.term));
-const findStudent = id => data.classes.flatMap(c => c.students).find(s => s.id === id);
-const vpName = id => (data.settings.viewpoints.find(v => v.id === id) || {}).name || '';
-
-/* 押すと開く欄。描き直しても、先生が開け閉めしたままにする */
-const fold = (key, title, note, body, open = false) => `<details data-fold="${key}"${folds[key] ?? open ? ' open' : ''}><summary><b>${title}</b><span class="note">${note}</span></summary>${body}</details>`;
-
-function toast(msg) {
-  const t = $('#toast');
-  t.textContent = msg; t.style.display = 'block';
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { t.style.display = 'none'; }, 5000);
-}
-/* ---------- 控え ---------- */
+/* ブラウザの控えと画面のデータをつなぐ: 自動保存、「元に戻す」、データの切り替え、ほかのタブとのやり取り */
 const AUTO_SNAP_MS = 10 * 60 * 1000;
 const tabId = uid('t') + Math.random().toString(36).slice(2);
 const handles = new Map(); /* データごとの、上書き保存する先 */
@@ -1961,9 +1972,6 @@ let stamp = ''; /* このタブが最後に読み書きした控えの印 */
 let lastSnapAt = 0;
 let loads = 0;
 let undo = null;
-
-const today = () => new Date().toLocaleDateString('sv');
-const allStudents = d => d.classes.flatMap(c => c.students);
 const metaOf = d => ({ at: Date.now(), title: titleParts(d).join(' '), n: allStudents(d).length, m: allStudents(d).reduce((a, s) => a + Object.keys(s.scores).length, 0) });
 
 function writeBook() {
@@ -2079,7 +2087,6 @@ function adopt(next, name, handle, saved, label) {
   return true;
 }
 
-/* ---------- ほかのタブとのやり取り ---------- */
 function call(type) {
   try { localStorage.setItem(CALL, JSON.stringify({ type, from: tabId, book: data.id, t: uid('') })); localStorage.removeItem(CALL); } catch (e) { /* 控えが使えない環境 */ }
 }
@@ -2108,6 +2115,7 @@ window.addEventListener('storage', e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncFromStore(); greet(); showNotice(); } });
 window.addEventListener('pagehide', () => call('bye'));
 
+/* 画面の枠: 知らせ、保存の状態、見出し札、描き直し */
 function showNotice() {
   $('#notice').innerHTML = (undo ? `<div class="alert">${esc(undo.msg)} <button data-act="undo">元に戻す</button> <button data-act="undoClose">閉じる</button></div>` : '') +
     (twins.size ? '<div class="alert bad">同じデータを、別のタブでも開いています。変更は両方のタブに反映されますが、取り違えを防ぐため、片方を閉じてください。</div>' : '');
@@ -2145,7 +2153,7 @@ function render() {
   showSaveState(); showNow();
 }
 
-/* ---------- 設定 ---------- */
+/* 「基準の設定」の画面と、基準がそろっていないときの知らせ */
 function viewSettings() {
   const s = data.settings, g = GRADES[s.scale];
   const vpRows = s.viewpoints.map(v => `<tr><td><input data-act="vpName" data-id="${v.id}" value="${esc(v.name)}" size="28"></td><td><button class="danger" data-act="vpDel" data-id="${v.id}">削除</button></td></tr>`).join('');
@@ -2199,8 +2207,6 @@ function viewSettings() {
 function methodSelect(act, value) {
   return `<select data-act="${act}"><option value="scores">得点をまとめて判定</option><option value="average"${value === 'average' ? ' selected' : ''}>学期の平均</option></select>`;
 }
-
-const fullPoints = vpId => shownItems().filter(i => i.vp === vpId).reduce((a, i) => a + i.max * i.weight, 0);
 /* 得点の画面と結果の画面に出す、判定の前提の知らせ */
 function missingSetup() {
   const s = data.settings, out = [], lack = [];
@@ -2228,6 +2234,50 @@ function partialNote() {
   return `<div class="alert bad"><b>途中の結果です。</b>${names}の得点がまだありません。${average ? '「学期の平均」では、そろうまで空欄になります。' : '入力のある学期だけで出しています。'}</div>`;
 }
 
+/* ---------- 操作 ---------- */
+const settingsChanges = {
+  vpName: el => { data.settings.viewpoints.find(v => v.id === el.dataset.id).name = el.value; },
+  scale: el => { data.settings.scale = Number(el.value); },
+  basis: el => { data.settings.basis = el.value; },
+  rateCut: el => { data.settings.rateCuts[data.settings.scale][el.dataset.i] = numberOr(el.value, null); data.settings.cutsOk = true; },
+  pointCut: el => {
+    const s = data.settings, byVp = s.pointCuts[period] || (s.pointCuts[period] = {});
+    const p = byVp[el.dataset.vp] || (byVp[el.dataset.vp] = {});
+    (p[s.scale] || (p[s.scale] = Array(GRADES[s.scale].length - 1).fill(null)))[el.dataset.i] = numberOr(el.value, null);
+    s.cutsOk = true;
+  },
+  gradePoint: el => { data.settings.gradePoints[data.settings.scale][el.dataset.g] = numberOr(el.value, 0); data.settings.cutsOk = true; },
+  hCut: el => { const h = data.settings.hyotei[data.settings.scale]; h.cuts[el.dataset.i] = numberOr(el.value, null); h.count = data.settings.viewpoints.length; data.settings.cutsOk = true; },
+  near: el => { data.settings.near = Math.max(0, numberOr(el.value, 1)); },
+  low: el => { data.settings.low = Math.max(0, numberOr(el.value, 50)); },
+  terms: el => {
+    if (el.value === '2' && data.items.some(i => i.term === 3)) { toast('3学期の評価項目があります。先に学期を変えるか削除してください。'); return 'view'; }
+    if (el.value === '2' && data.classes.some(c => lessonsOf(c, [3]).length)) { toast('3学期の授業の日があります。先に「出欠」で学期を変えるか削除してください。'); return 'view'; }
+    data.settings.terms = Number(el.value);
+  },
+  yearMethod: el => { data.settings.yearMethod = el.value; },
+  reportMethod: el => { data.settings.report.method = el.value; },
+  reportTerm: el => { data.settings.report.terms[el.dataset.t] = el.checked; },
+  termWeight: el => { data.settings.termWeights[el.dataset.t] = Math.max(0, numberOr(el.value, 1)); }
+};
+const settingsClicks = {
+  vpAdd: () => { data.settings.viewpoints.push({ id: uid('v'), name: '新しい観点' }); changed(); },
+  vpDel: el => {
+    const id = el.dataset.id;
+    if (data.items.some(i => i.vp === id)) return toast('この観点を使っている評価項目があります。先に項目の観点を変えるか削除してください。');
+    if (!confirm(`観点「${vpName(id)}」を削除しますか?`)) return;
+    data.settings.viewpoints = data.settings.viewpoints.filter(v => v.id !== id); changed();
+  },
+  hScale: () => {
+    const s = data.settings, h = s.hyotei[s.scale], n = s.viewpoints.length;
+    h.cuts = h.cuts.map(c => Math.round(c / h.count * n)); h.count = n; changed();
+    toast('範囲を作り直しました。数値を確かめてください。');
+  },
+  cutsOk: () => { data.settings.cutsOk = true; changed(); },
+  resetPoints: () => { delete data.settings.pointCuts[period]; changed(); }
+};
+
+/* 「1 名簿」の画面と、生徒を1人ずつ直す・足す操作 */
 const HOWTO = `<details><summary>よくある場面での操作(保留・飛ばす・気になるの使い分け)</summary><table>
 <tr><th>場面</th><th>操作</th></tr>
 <tr><td>長欠でほとんど受けていない</td><td>判定を「保留」にする。得点の入力は不要</td></tr>
@@ -2237,8 +2287,170 @@ const HOWTO = `<details><summary>よくある場面での操作(保留・飛ば�
 <tr><td>特別支援で、校務には入力しない</td><td>転記を「飛ばす」にする。基準と判定は同じ</td></tr>
 <tr><td>出席数が気になる</td><td>「気になる」を「あり」にしてメモを書く</td></tr>
 <tr><td>1回だけ欠席した</td><td>そのセルに「免」と入れる</td></tr></table></details>`;
+/* 保留などを付けた生徒の行にだけ、何が起きるかを出す */
+const FLAG_NOTES = { hold: () => `保留: ${periodLabel(period)}の評価を自動で出しません`, skip: () => '飛ばす: 校務に貼る表から外します', flag: () => '気になる: 「3 要確認」に出します', moved: () => '転出: 名簿に残し、要確認と校務に貼る表から外します' };
+const flagOn = (s, key) => (key === 'hold' ? stateOf(s).hold : s[key]);
+const flagNotes = s => Object.keys(FLAG_NOTES).filter(k => flagOn(s, k)).map(k => `<div class="note">${FLAG_NOTES[k]()}</div>`).join('');
+function viewRoster() {
+  const c = cls();
+  const students = viewStudents();
+  const classList = `<datalist id="classNames">${data.classes.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>`;
+  const row = s => s.id === editId
+    ? `<tr class="editing">${classCell(s)}<td><input id="edSid" value="${esc(s.sid)}" size="6" aria-label="学籍番号"></td><td><input id="edNo" value="${esc(s.no)}" size="4" aria-label="番号"></td><td><input id="edName" value="${esc(s.name)}" size="14" aria-label="氏名"></td><td colspan="2">組 <input id="edClass" list="classNames" value="${esc(classOf(s).name)}" size="8"></td><td class="acts"><button class="primary" data-act="stSave" data-id="${s.id}">保存</button> <button data-act="stCancel">やめる</button></td></tr>`
+    : `<tr>${classCell(s)}<td>${esc(s.sid)}</td><td>${esc(noOf(s))}</td><td>${esc(s.name)}${isAway(s) ? ` <span class="tag skip">${awayText(s)}</span>` : ''}${s.kr ? ` <span class="note">${esc(s.home)}</span>` : ''}</td><td>${settingSelects(s)}${movedChip(s)}${flagNotes(s)}</td><td><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" size="24"></td><td class="acts"><button data-act="stEdit" data-id="${s.id}">直す</button> <button class="danger" data-act="stDel" data-id="${s.id}">消す</button></td></tr>`;
+  const moved = students.filter(s => s.moved).length;
+  const table = students.length || c ? `<section><h2>${esc(viewName())}の生徒(${students.length}人${moved ? `・うち転出 ${moved}人` : ''})</h2>
+<div class="scroll"><table class="ledger"><tr>${classHead()}<th>学籍番号</th><th>番号</th><th>氏名</th><th>この生徒の扱い(押すと切り替え)</th><th>メモ</th><th></th></tr>
+${students.map(row).join('')}
+</table></div>
+<p class="addrow"><b>1人足す(転入など)</b> <label>学籍番号 <input id="addSid" size="6"></label> <label>番号 <input id="addNo" size="4"></label> <label>氏名 <input id="addName" size="14"></label> <label>組 <input id="addClass" list="classNames" value="${esc(c ? c.name : '')}" size="8"></label> <button data-act="stAdd">足す</button></p>${classList}
+<p><button data-act="rosterSave">名簿を CSV で保存(ほかの先生に配る)</button>${c ? ' <button data-act="classRename">クラス名を変える</button> <button class="danger" data-act="classDel">このクラスを削除</button>' + ` <label><input type="checkbox" data-act="special"${isSupport(c) ? ' checked' : ''}> この学級は特別支援学級</label>` : ''}</p></section>` : '';
+  const mixed = data.grade !== '複数学年' && wholes().length > 1 ? '<div class="alert">このデータには2つ以上の学年が入っています。「全体」は学年ごとに分けて出しますが、評価項目はすべての学年で共通です。学年ごとに別のテストを入れるときは、「データと控え」の「別の学年・教科のデータを作る」を押してから名簿を読み込み、取り込む学年を選んでください。</div>' : '';
+  if (importState) return viewImport() + table;
+  const start = !data.classes.length;
+  const read = `<div class="ways"><div><h3>名簿のファイルがある</h3><p class="note">校務から出した CSV か Excel(.xlsx)。組の列があれば、全クラスを一度に読み込めます</p><p><button class="primary" data-act="rosterPick">名簿のファイルを選ぶ</button></p></div>
+<div><h3>Excel の表をコピーしてある</h3><textarea id="paste" placeholder="ここに貼り付けます(番号と氏名の列)"></textarea><p><button data-act="pasteRead">貼り付けた内容を読む</button></p></div>
+${start ? '<div><h3>前の続きをする</h3><p class="note">保存した「.seiseki」のファイル</p><p><button data-act="fileOpen">保存したファイルを開く</button></p></div>' : ''}</div>
+<p class="small"><span class="note">使う前に試す</span> <button data-act="sample">架空の見本データで試す</button> <span class="note">名簿を作るとき</span> <button data-act="template">名簿のひな形(Excel)をダウンロード</button></p>`;
+  return `<section>${start ? '<h2>名簿を読み込んで始めます</h2>' + read : fold('read', '名簿を読み込む', data.isSample ? '実際の名簿は、ここを押して読み込みます' : '入れ直すときや、クラスを足すときに押します', read)}
+${mixed}</section>${viewSupport()}${table}`;
+}
+const movedChip = s => `<label class="chip" title="${FLAG_NOTES.moved()}"><input type="checkbox" data-act="flagSel" data-key="moved" data-id="${s.id}"${s.moved ? ' checked' : ''}>転出</label>`;
+const settingSelects = s => [['hold', '保留'], ['skip', '飛ばす'], ['flag', '気になる']].map(([key, label]) => `<label class="chip" title="${FLAG_NOTES[key]()}"><input type="checkbox" data-act="flagSel" data-key="${key}" data-id="${s.id}"${flagOn(s, key) ? ' checked' : ''}>${label}</label>`).join('');
 
-/* ---------- 名簿 ---------- */
+/* 番号の順の位置に入れる(番号が数字でなければ最後)。交流の生徒は、ほかの生徒の後ろに並べる */
+function place(list, student) {
+  const i = list.findIndex(x => (!!x.kr === !!student.kr ? Number(x.no) > Number(student.no) : x.kr));
+  list.splice(i < 0 ? list.length : i, 0, student);
+}
+function classNamed(name) {
+  let c = data.classes.find(x => x.name === name);
+  if (!c) { c = { id: uid('c'), name, students: [] }; data.classes.push(c); sortClasses(); }
+  return c;
+}
+/* 「直す」「1人足す」の入力。おかしいときは知らせて null */
+function studentInput(prefix, self) {
+  const no = $(`#${prefix}No`).value.normalize('NFKC').trim();
+  const name = $(`#${prefix}Name`).value.trim();
+  const raw = $(`#${prefix}Class`).value.normalize('NFKC').trim();
+  const cname = /^\d+$/.test(raw) ? `${Number(raw)}組` : raw;
+  if (!name) { toast('氏名を入れてください。'); return null; }
+  if (!cname) { toast('組を入れてください。'); return null; }
+  const c = data.classes.find(x => x.name === cname);
+  const same = no && c && c.students.find(s => s !== self && s.no === no && !s.kr && !(self && self.kr));
+  if (same && !confirm(`${cname}には番号 ${no}の生徒がいます(${same.name})。同じ番号のまま入れますか?`)) return null;
+  const sid = $(`#${prefix}Sid`).value.normalize('NFKC').trim();
+  const other = sid && data.classes.flatMap(k => k.students).find(s => s !== self && s.sid === sid);
+  if (other) { toast(`学籍番号 ${sid} は ${other.name} が使っています。`); return null; }
+  return { sid, no, name, cname };
+}
+function buildRosterCsv() {
+  /* 交流の生徒は所属の学級で書き、交流学級の列に今の学級を入れる(読み込むと元どおりになる) */
+  const any = allStudents(data).some(s => s.kr || s.off);
+  const rows = [['学籍番号', '組', '番号', '氏名', '転出', ...(any ? ['交流学級'] : [])]];
+  for (const c of data.classes) for (const s of c.students) rows.push([s.sid, s.kr ? s.home : c.name, s.no, s.name, s.moved ? '転出' : '', ...(any ? [s.off ? '授業を受けていない' : s.kr ? c.name : ''] : [])]);
+  return '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
+
+/* ---------- 操作 ---------- */
+const rosterChanges = {
+  memo: el => { findStudent(el.dataset.id).memo = el.value; },
+  flagSel: el => {
+    const st = findStudent(el.dataset.id), on = el.checked;
+    if (el.dataset.key === 'hold') editState(st).hold = on; else st[el.dataset.key] = on;
+  },
+  special: el => { cls().special = el.checked; }
+};
+const rosterClicks = {
+  rosterPick: () => { $('#rosterFile').click(); return false; },
+  stEdit: el => { editId = el.dataset.id; },
+  stCancel: () => { editId = null; },
+  stSave: el => {
+    const s = findStudent(el.dataset.id), v = studentInput('ed', s);
+    if (!v) return false;
+    const from = classOf(s), moveTo = v.cname !== from.name, renumber = v.no !== s.no;
+    s.name = v.name; s.no = v.no; s.sid = v.sid;
+    if (moveTo || renumber) {
+      from.students = from.students.filter(x => x !== s);
+      const to = classNamed(v.cname);
+      if (moveTo) {
+        s.home = s.home || from.name;
+        if (s.home === to.name) delete s.home;
+        /* 特別支援学級からほかの学級へ移したら、交流の生徒として扱う */
+        s.kr = !!s.home && !isSupport(to) && (s.kr || isSupport(from)); delete s.after;
+        if (!isSupport(to)) s.off = false;
+        if (!from.students.length && !from.lessons) data.classes = data.classes.filter(c => c !== from);
+        if (!isAll()) classId = to.id;
+      }
+      place(to.students, s);
+    }
+    editId = null; changed();
+  },
+  stDel: el => {
+    const s = findStudent(el.dataset.id), c = classOf(s);
+    if (!confirm(`${c.name} ${s.no} ${s.name} を名簿から消しますか?得点・出欠・設定も消えます(直後の「元に戻す」か「データと控え」で戻せます)。転出した生徒は「転出」を使うと残せます。`)) return false;
+    c.students = c.students.filter(x => x !== s); changed();
+  },
+  stAdd: () => {
+    const v = studentInput('add');
+    if (!v) return false;
+    const c = classNamed(v.cname);
+    place(c.students, Object.assign(newStudent(v.no, v.name), { sid: v.sid }));
+    if (!isAll()) classId = c.id;
+    changed(); toast(`${c.name} ${v.no} ${v.name} を足しました。`);
+  },
+  rosterSave: () => download(fileLabel('名簿', today()) + '.csv', buildRosterCsv(), 'text/csv'),
+  template: () => download('名簿のひな形.xlsx', rosterTemplate(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+  classRename: () => {
+    const name = prompt('クラス名', cls().name);
+    if (name && name.trim()) { if (data.classes.some(c => c !== cls() && c.name === name.trim())) return toast('同じ名前のクラスがあります。'); cls().name = name.trim(); sortClasses(); changed(); }
+  },
+  classDel: () => {
+    const guests = cls().students.filter(s => s.kr).length;
+    if (!confirm(`「${cls().name}」の名簿・得点・出欠を削除しますか?${guests ? `交流の生徒${guests}人の分も消えます。` : ''}(直後の「元に戻す」か「データと控え」で戻せます)`)) return;
+    data.classes = data.classes.filter(c => c !== cls()); classId = null; changed();
+  }
+};
+
+/* 特別支援学級と交流学級 */
+const isSupport = c => c.special ?? isSupportName(c.name);
+const plainClasses = () => data.classes.filter(c => !isSupport(c));
+const OFF_LABEL = '授業を受けていない(成績を付けない)';
+function viewSupport() {
+  const list = data.classes.flatMap(c => c.students.filter(s => s.kr || s.off || isSupport(c)).map(s => ({ s, c })));
+  if (!list.length) return '';
+  list.sort((a, b) => homeOf(a.s).localeCompare(homeOf(b.s), 'ja', { numeric: true }) || Number(a.s.no) - Number(b.s.no));
+  return `<section id="support"><h2>特別支援学級の生徒の交流学級(${list.length}人)</h2>
+<p class="note">交流学級を選ぶと、その学級の最後に「交流」と付けて並び、一緒に得点と成績を付けられます。授業を受けていない生徒は、得点の表・要確認・人数・校務に貼る表から外れます。入れた得点は、選び直しても消えません。</p>
+<div class="scroll" style="max-height:50vh"><table><tr><th>所属</th><th>番号</th><th>氏名</th><th>成績を付ける学級</th></tr>
+${list.map(({ s, c }) => { const now = s.off ? 'off' : s.kr || !isSupport(c) ? c.id : 'own'; return `<tr><td>${esc(homeOf(s))}</td><td>${esc(s.no)}</td><td>${esc(s.name)}</td><td><select data-act="exchange" data-id="${s.id}" aria-label="${esc(s.name)}の成績を付ける学級">${option('own', '特別支援学級のまま', now)}${plainClasses().map(x => option(x.id, `${x.name} で交流`, now)).join('')}${option('off', OFF_LABEL, now)}</select></td></tr>`; }).join('')}</table></div></section>`;
+}
+const homeOf = s => s.home || classOf(s).name;
+/* value は 'own'(特別支援学級のまま)、'off'(授業を受けていない)、交流学級の id */
+function setExchange(s, value) {
+  const from = classOf(s), home = homeOf(s), to = data.classes.find(c => c.id === value);
+  s.off = value === 'off'; s.kr = !!to;
+  delete s.after;
+  if (to) s.home = home; else delete s.home;
+  from.students = from.students.filter(x => x !== s);
+  const target = to || (from.name === home ? from : classNamed(home));
+  if (!to && !isSupport(target)) target.special = true;
+  place(target.students, s);
+  if (!from.students.length && !from.lessons) {
+    data.classes = data.classes.filter(c => c !== from);
+    if (classId === from.id) classId = 'all';
+  }
+}
+
+/* ---------- 操作 ---------- */
+const exchangeChanges = {
+  exchange: el => {
+    const s = findStudent(el.dataset.id); setExchange(s, el.value);
+    toast(s.off ? `${s.name}: 授業を受けていない生徒として、成績の対象から外しました。` : s.kr ? `${s.name}: ${classOf(s).name} に交流で入れました。` : `${s.name}: ${classOf(s).name} に戻しました。`);
+  }
+};
+
+/* 名簿のファイルを読み込む: 列の見分け、確かめる画面、取り込み */
 /* 氏名に見えるか。文章・記号・数字で始まるものは、名簿ではないか、番号と同じ列に入っている */
 const nameLike = s => s.length <= 20 && !/^\d|[。、!?:;=「」{}@]/.test(s.normalize('NFKC'));
 /* 読み取り方に迷うときの知らせ。bad は名簿に見えないとき、note は取り込めるが確かめてほしいとき */
@@ -2292,65 +2504,6 @@ ${wrongGrade()}${plan.some(p => p.removed.length) ? `<div class="alert bad">次�
 ${needSubject ? `<p><label>教科 <input data-act="impSubject" class="${(st.subject || '').trim() ? '' : 'need'}" value="${esc(st.subject || '')}" size="10" placeholder="例: 数学"></label>${(st.subject || '').trim() ? '' : '<span class="needText">教科がまだ入っていません。保存するファイルの名前に使います。</span>'}</p>` : ''}
 <p class="runbar"><button${doubt.bad ? '' : ' class="primary"'} data-act="impRun">${total ? `この${total}人を取り込む` : '取り込む'}</button> <button data-act="impCancel">やめる</button></p>
 ${doubt.bad || doubt.note ? '' : fix}</section>`;
-}
-/* 保留などを付けた生徒の行にだけ、何が起きるかを出す */
-const FLAG_NOTES = { hold: () => `保留: ${periodLabel(period)}の評価を自動で出しません`, skip: () => '飛ばす: 校務に貼る表から外します', flag: () => '気になる: 「3 要確認」に出します', moved: () => '転出: 名簿に残し、要確認と校務に貼る表から外します' };
-const flagOn = (s, key) => (key === 'hold' ? stateOf(s).hold : s[key]);
-const flagNotes = s => Object.keys(FLAG_NOTES).filter(k => flagOn(s, k)).map(k => `<div class="note">${FLAG_NOTES[k]()}</div>`).join('');
-function viewRoster() {
-  const c = cls();
-  const students = viewStudents();
-  const classList = `<datalist id="classNames">${data.classes.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>`;
-  const row = s => s.id === editId
-    ? `<tr class="editing">${classCell(s)}<td><input id="edSid" value="${esc(s.sid)}" size="6" aria-label="学籍番号"></td><td><input id="edNo" value="${esc(s.no)}" size="4" aria-label="番号"></td><td><input id="edName" value="${esc(s.name)}" size="14" aria-label="氏名"></td><td colspan="2">組 <input id="edClass" list="classNames" value="${esc(classOf(s).name)}" size="8"></td><td class="acts"><button class="primary" data-act="stSave" data-id="${s.id}">保存</button> <button data-act="stCancel">やめる</button></td></tr>`
-    : `<tr>${classCell(s)}<td>${esc(s.sid)}</td><td>${esc(noOf(s))}</td><td>${esc(s.name)}${isAway(s) ? ` <span class="tag skip">${awayText(s)}</span>` : ''}${s.kr ? ` <span class="note">${esc(s.home)}</span>` : ''}</td><td>${settingSelects(s)}${movedChip(s)}${flagNotes(s)}</td><td><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" size="24"></td><td class="acts"><button data-act="stEdit" data-id="${s.id}">直す</button> <button class="danger" data-act="stDel" data-id="${s.id}">消す</button></td></tr>`;
-  const moved = students.filter(s => s.moved).length;
-  const table = students.length || c ? `<section><h2>${esc(viewName())}の生徒(${students.length}人${moved ? `・うち転出 ${moved}人` : ''})</h2>
-<div class="scroll"><table class="ledger"><tr>${classHead()}<th>学籍番号</th><th>番号</th><th>氏名</th><th>この生徒の扱い(押すと切り替え)</th><th>メモ</th><th></th></tr>
-${students.map(row).join('')}
-</table></div>
-<p class="addrow"><b>1人足す(転入など)</b> <label>学籍番号 <input id="addSid" size="6"></label> <label>番号 <input id="addNo" size="4"></label> <label>氏名 <input id="addName" size="14"></label> <label>組 <input id="addClass" list="classNames" value="${esc(c ? c.name : '')}" size="8"></label> <button data-act="stAdd">足す</button></p>${classList}
-<p><button data-act="rosterSave">名簿を CSV で保存(ほかの先生に配る)</button>${c ? ' <button data-act="classRename">クラス名を変える</button> <button class="danger" data-act="classDel">このクラスを削除</button>' + ` <label><input type="checkbox" data-act="special"${isSupport(c) ? ' checked' : ''}> この学級は特別支援学級</label>` : ''}</p></section>` : '';
-  const mixed = data.grade !== '複数学年' && wholes().length > 1 ? '<div class="alert">このデータには2つ以上の学年が入っています。「全体」は学年ごとに分けて出しますが、評価項目はすべての学年で共通です。学年ごとに別のテストを入れるときは、「データと控え」の「別の学年・教科のデータを作る」を押してから名簿を読み込み、取り込む学年を選んでください。</div>' : '';
-  if (importState) return viewImport() + table;
-  const start = !data.classes.length;
-  const read = `<div class="ways"><div><h3>名簿のファイルがある</h3><p class="note">校務から出した CSV か Excel(.xlsx)。組の列があれば、全クラスを一度に読み込めます</p><p><button class="primary" data-act="rosterPick">名簿のファイルを選ぶ</button></p></div>
-<div><h3>Excel の表をコピーしてある</h3><textarea id="paste" placeholder="ここに貼り付けます(番号と氏名の列)"></textarea><p><button data-act="pasteRead">貼り付けた内容を読む</button></p></div>
-${start ? '<div><h3>前の続きをする</h3><p class="note">保存した「.seiseki」のファイル</p><p><button data-act="fileOpen">保存したファイルを開く</button></p></div>' : ''}</div>
-<p class="small"><span class="note">使う前に試す</span> <button data-act="sample">架空の見本データで試す</button> <span class="note">名簿を作るとき</span> <button data-act="template">名簿のひな形(Excel)をダウンロード</button></p>`;
-  return `<section>${start ? '<h2>名簿を読み込んで始めます</h2>' + read : fold('read', '名簿を読み込む', data.isSample ? '実際の名簿は、ここを押して読み込みます' : '入れ直すときや、クラスを足すときに押します', read)}
-${mixed}</section>${viewSupport()}${table}`;
-}
-
-/* ---------- 特別支援学級と交流学級 ---------- */
-const isSupport = c => c.special ?? isSupportName(c.name);
-const plainClasses = () => data.classes.filter(c => !isSupport(c));
-const option = (v, t, now) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(t)}</option>`;
-const OFF_LABEL = '授業を受けていない(成績を付けない)';
-function viewSupport() {
-  const list = data.classes.flatMap(c => c.students.filter(s => s.kr || s.off || isSupport(c)).map(s => ({ s, c })));
-  if (!list.length) return '';
-  list.sort((a, b) => homeOf(a.s).localeCompare(homeOf(b.s), 'ja', { numeric: true }) || Number(a.s.no) - Number(b.s.no));
-  return `<section id="support"><h2>特別支援学級の生徒の交流学級(${list.length}人)</h2>
-<p class="note">交流学級を選ぶと、その学級の最後に「交流」と付けて並び、一緒に得点と成績を付けられます。授業を受けていない生徒は、得点の表・要確認・人数・校務に貼る表から外れます。入れた得点は、選び直しても消えません。</p>
-<div class="scroll" style="max-height:50vh"><table><tr><th>所属</th><th>番号</th><th>氏名</th><th>成績を付ける学級</th></tr>
-${list.map(({ s, c }) => { const now = s.off ? 'off' : s.kr || !isSupport(c) ? c.id : 'own'; return `<tr><td>${esc(homeOf(s))}</td><td>${esc(s.no)}</td><td>${esc(s.name)}</td><td><select data-act="exchange" data-id="${s.id}" aria-label="${esc(s.name)}の成績を付ける学級">${option('own', '特別支援学級のまま', now)}${plainClasses().map(x => option(x.id, `${x.name} で交流`, now)).join('')}${option('off', OFF_LABEL, now)}</select></td></tr>`; }).join('')}</table></div></section>`;
-}
-const homeOf = s => s.home || classOf(s).name;
-/* value は 'own'(特別支援学級のまま)、'off'(授業を受けていない)、交流学級の id */
-function setExchange(s, value) {
-  const from = classOf(s), home = homeOf(s), to = data.classes.find(c => c.id === value);
-  s.off = value === 'off'; s.kr = !!to;
-  delete s.after;
-  if (to) s.home = home; else delete s.home;
-  from.students = from.students.filter(x => x !== s);
-  const target = to || (from.name === home ? from : classNamed(home));
-  if (!to && !isSupport(target)) target.special = true;
-  place(target.students, s);
-  if (!from.students.length && !from.lessons) {
-    data.classes = data.classes.filter(c => c !== from);
-    if (classId === from.id) classId = 'all';
-  }
 }
 /* 取り込む名簿にある、特別支援学級の生徒。lost は学年が分からない行。known は前に取り込んだ生徒で、今の学級のままにする */
 function supportRows(everyRow, pick, multi) {
@@ -2412,8 +2565,6 @@ function wrongGrade() {
   const g = importGrade();
   return g && data.grade && !data.isSample && g !== data.grade ? `<div class="alert bad">この名簿は${g}ですが、今開いているのは${data.grade}のデータです。別の学年を入れるときは、「データと控え」で新しいデータを作ってから読み込んでください。</div>` : '';
 }
-const movedChip = s => `<label class="chip" title="${FLAG_NOTES.moved()}"><input type="checkbox" data-act="flagSel" data-key="moved" data-id="${s.id}"${s.moved ? ' checked' : ''}>転出</label>`;
-const settingSelects = s => [['hold', '保留'], ['skip', '飛ばす'], ['flag', '気になる']].map(([key, label]) => `<label class="chip" title="${FLAG_NOTES[key]()}"><input type="checkbox" data-act="flagSel" data-key="${key}" data-id="${s.id}"${flagOn(s, key) ? ' checked' : ''}>${label}</label>`).join('');
 
 function guessColumns(st) {
   const head = st.headerRow >= 0 ? st.rows[st.headerRow].map(x => x.replace(/\s/g, '')) : [];
@@ -2541,41 +2692,31 @@ function runImport() {
   importState = null; folds = {}; imported = plan.reduce((a, p) => a + p.list.length, 0); changed(); render(); scrollTo(0, 0);
 }
 
-/* 番号の順の位置に入れる(番号が数字でなければ最後)。交流の生徒は、ほかの生徒の後ろに並べる */
-function place(list, student) {
-  const i = list.findIndex(x => (!!x.kr === !!student.kr ? Number(x.no) > Number(student.no) : x.kr));
-  list.splice(i < 0 ? list.length : i, 0, student);
-}
-function classNamed(name) {
-  let c = data.classes.find(x => x.name === name);
-  if (!c) { c = { id: uid('c'), name, students: [] }; data.classes.push(c); sortClasses(); }
-  return c;
-}
-/* 「直す」「1人足す」の入力。おかしいときは知らせて null */
-function studentInput(prefix, self) {
-  const no = $(`#${prefix}No`).value.normalize('NFKC').trim();
-  const name = $(`#${prefix}Name`).value.trim();
-  const raw = $(`#${prefix}Class`).value.normalize('NFKC').trim();
-  const cname = /^\d+$/.test(raw) ? `${Number(raw)}組` : raw;
-  if (!name) { toast('氏名を入れてください。'); return null; }
-  if (!cname) { toast('組を入れてください。'); return null; }
-  const c = data.classes.find(x => x.name === cname);
-  const same = no && c && c.students.find(s => s !== self && s.no === no && !s.kr && !(self && self.kr));
-  if (same && !confirm(`${cname}には番号 ${no}の生徒がいます(${same.name})。同じ番号のまま入れますか?`)) return null;
-  const sid = $(`#${prefix}Sid`).value.normalize('NFKC').trim();
-  const other = sid && data.classes.flatMap(k => k.students).find(s => s !== self && s.sid === sid);
-  if (other) { toast(`学籍番号 ${sid} は ${other.name} が使っています。`); return null; }
-  return { sid, no, name, cname };
-}
-function buildRosterCsv() {
-  /* 交流の生徒は所属の学級で書き、交流学級の列に今の学級を入れる(読み込むと元どおりになる) */
-  const any = allStudents(data).some(s => s.kr || s.off);
-  const rows = [['学籍番号', '組', '番号', '氏名', '転出', ...(any ? ['交流学級'] : [])]];
-  for (const c of data.classes) for (const s of c.students) rows.push([s.sid, s.kr ? s.home : c.name, s.no, s.name, s.moved ? '転出' : '', ...(any ? [s.off ? '授業を受けていない' : s.kr ? c.name : ''] : [])]);
-  return '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
-}
+/* ---------- 操作 ---------- */
+const importChanges = {
+  impHeader: el => { importState.headerRow = Number(el.value); guessColumns(importState); return 'view'; },
+  impNo: el => { importState.no = Number(el.value); return 'view'; },
+  impName: el => { importState.name = Number(el.value); return 'view'; },
+  impName2: el => { importState.name2 = Number(el.value); return 'view'; },
+  impClass: el => { importState.klass = Number(el.value); return 'view'; },
+  impGradeCol: el => { importState.grade = Number(el.value); return 'view'; },
+  impSid: el => { importState.sid = Number(el.value); return 'view'; },
+  impGrade: el => { importState.gradeInput = el.value.normalize('NFKC').trim(); return 'view'; },
+  impClassName: el => { importState.className = el.value; return 'view'; },
+  impPick: el => { importState.pick = el.value; return 'view'; },
+  impSupport: el => { importState.support[el.dataset.n] = el.value; return 'view'; },
+  impSubject: el => { importState.subject = el.value; return 'view'; }
+};
+const importClicks = {
+  pasteRead: () => startImport($('#paste').value),
+  impRun: () => runImport(),
+  impCancel: () => { importState = null; }
+};
 
-/* ---------- 得点 ---------- */
+/* 「2 得点」の画面: 評価項目と得点の表、点の入力、打ち間違いの知らせ */
+let itemsOpen = false;
+let exemptNote = false; /* 打った「欠」を「免」として入れたことの知らせ */
+
 function viewScores() {
   if (scoreImport) return viewScoreImport();
   const s = data.settings, students = viewStudents().filter(x => !x.off);
@@ -2702,8 +2843,74 @@ function refreshNotes() {
   document.querySelectorAll('[data-head]').forEach(e => { e.textContent = headText(itemById(e.dataset.head)); });
   showTabs(); showNow();
 }
+function putScore(st, item, value) {
+  if (value === undefined) delete st.scores[item]; else st.scores[item] = value;
+}
 
-/* ---------- 採点結果の取り込み ---------- */
+/* ---------- 操作 ---------- */
+const scoreChanges = {
+  itemName: el => { itemById(el.dataset.id).name = el.value; },
+  itemTerm: el => { itemById(el.dataset.id).term = Number(el.value); },
+  itemVp: el => { itemById(el.dataset.id).vp = el.value; },
+  itemMax: el => {
+    const it = itemById(el.dataset.id), v = numberOr(el.value, 0);
+    const top = Math.max(0, ...data.classes.flatMap(c => c.students.map(s => (typeof s.scores[it.id] === 'number' ? s.scores[it.id] : 0))));
+    if (v <= 0 || v < top) toast(`満点は ${top || 1} 以上にしてください。`); else it.max = v;
+    /* 満点を直して入るようになった点は、打ち直さなくても入れる */
+    for (const b of badCells()) if (b.item === it.id && !setScore(findStudent(b.id), b.item, b.text)) dropBad(b.id, b.item);
+  },
+  itemWeight: el => { itemById(el.dataset.id).weight = Math.max(0, numberOr(el.value, 1)); }
+};
+const scoreClicks = {
+  testAdd: () => {
+    const name = $('#testName').value.trim(), vps = data.settings.viewpoints;
+    const list = vps.map(v => ({ id: uid('i'), name: `${name} ${vpShort(vps, v.id)}`, vp: v.id, max: numberOr($(`#testMax-${v.id}`).value, 0), weight: 1, term: Number(period) })).filter(i => i.max > 0);
+    if (list.length === 1) list[0].name = name; /* 提出物など、観点1つだけのもの */
+    if (!name) { toast('名前を入れてください。'); $('#testName').focus(); return false; }
+    if (!list.length) { toast('満点を1つ以上入れてください。'); $(`#testMax-${vps[0].id}`).focus(); return false; }
+    if (list.some(n => shownItems().some(i => i.vp === n.vp && i.name === n.name))) { toast('同じ名前のものがもうあります。名前を変えてください。'); return false; }
+    data.items.push(...list); changed();
+    setTimeout(() => { const e = $('#testName'); if (e) e.focus(); }, 0);
+  },
+  itemMove: el => {
+    /* 画面で隣り合う項目と入れ替える */
+    const shown = shownItems(), it = itemById(el.dataset.id), other = shown[shown.indexOf(it) + Number(el.dataset.d)];
+    if (!other) return;
+    const a = data.items.indexOf(it), b = data.items.indexOf(other);
+    data.items[a] = other; data.items[b] = it; changed();
+  },
+  itemCopy: el => {
+    const labels = Object.fromEntries(periodList(data.settings).map(p => [p.key, p.label]));
+    const list = copyItems(data.items, Number(el.dataset.t), Number(period), labels, () => uid('i'));
+    if (!list.length) return toast('同じ項目がもうあります。');
+    data.items.push(...list); changed(); toast(`${list.length}項目を写しました。`);
+  },
+  itemDel: el => {
+    const it = itemById(el.dataset.id);
+    if (hasScores(it.id) && !confirm(`「${it.name}」には全クラスの得点が入っています。削除しますか?`)) return;
+    data.items = data.items.filter(i => i !== it);
+    for (const c of data.classes) for (const s of c.students) delete s.scores[it.id];
+    changed();
+  },
+  exRange: () => {
+    const st = findStudent($('#exStudent').value);
+    const cols = columnsOfItems();
+    const [a, b] = [Number($('#exFrom').value), Number($('#exTo').value)].sort((x, y) => x - y);
+    let n = 0;
+    for (const i of cols.slice(a, b + 1)) if (st.scores[i.id] === undefined) { st.scores[i.id] = '免'; n++; }
+    if (n) changed();
+    toast(`${st.name}: ${n}項目を「免」にしました(得点がある項目は変えていません)。`);
+  },
+  badDrop: el => { dropBad(el.dataset.id, el.dataset.item); },
+  pasteUndo: () => {
+    /* 貼り付けた後に直した欄はそのままにする */
+    for (const c of pasteLog.changes) { const st = findStudent(c.id); if (st && st.scores[c.item] === c.after) putScore(st, c.item, c.before); }
+    pasteLog = null; changed(); toast('貼り付けを元に戻しました。');
+  },
+  pasteClose: () => { pasteLog = null; }
+};
+
+/* 採点結果のファイルから点を入れる */
 function startScores(rows, file) {
   const table = readScoreTable(rows);
   const fail = badFile(() => { scoreImport = null; });
@@ -2796,7 +3003,23 @@ function runScores() {
   toast(`${done.length}人の点を取り込みました。`);
 }
 
-/* ---------- 要確認 ---------- */
+/* ---------- 操作 ---------- */
+const scoreImportChanges = {
+  scVp: el => { Object.assign(scoreImport.cols[el.dataset.n], { vp: el.value, target: '' }); return 'view'; },
+  scTarget: el => { scoreImport.cols[el.dataset.n].target = el.value; return 'view'; },
+  scMax: el => { const v = numberOr(el.value, 0); scoreImport.cols[el.dataset.n].max = v > 0 ? v : null; return 'view'; },
+  scTest: el => { scoreImport.test = el.value; return 'view'; },
+  scName: el => { scoreImport.okNames[el.dataset.n] = el.checked; return 'view'; },
+  scAbsent: el => { scoreImport.exAbsent = el.checked; return 'view'; },
+  scOver: el => { scoreImport.over = el.checked ? scorePlan().overKey : ''; return 'view'; }
+};
+const scoreImportClicks = {
+  scPick: () => { $('#scoreFile').click(); return false; },
+  scRun: () => runScores(),
+  scCancel: () => { scoreImport = null; }
+};
+
+/* 「3 要確認」の画面 */
 function gradeSelects(st, r) {
   const g = GRADES[data.settings.scale];
   const sel = (key, list, value, auto) => `<select data-act="override" data-id="${st.id}" data-key="${key}"><option value="">${auto ? '自動: ' + auto : '(空欄)'}</option>${list.map(x => `<option value="${x}"${value === x ? ' selected' : ''}>${x}</option>`).join('')}</select>`;
@@ -2852,7 +3075,21 @@ ${list.map(x => `<tr><td style="text-align:center">${x.plain ? '' : `<input type
 </table></div>` : blank.length === viewClasses().length ? '' : '<p>確認が必要な生徒はいません。</p>'}</section>`;
 }
 
-/* ---------- 結果 ---------- */
+/* ---------- 操作 ---------- */
+const checkChanges = {
+  reason: el => { editState(findStudent(el.dataset.id)).reason = el.value; },
+  checkFilter: el => { checkFilter = el.value; return 'view'; },
+  checked: el => { const st = findStudent(el.dataset.id); editState(st).checked = el.checked ? signature(st, stateOf(st), ev(st)) : ''; },
+  override: el => {
+    const st = findStudent(el.dataset.id), scale = data.settings.scale;
+    const state = editState(st);
+    const o = state.override[scale] || (state.override[scale] = {});
+    if (el.value === '') delete o[el.dataset.key];
+    else o[el.dataset.key] = el.dataset.key === 'h' ? Number(el.value) : el.value;
+  }
+};
+
+/* 「4 結果・書き出し」の画面のうち、校務への転記と CSV */
 let copyCols = null;
 let csvNotes = false;
 function columns() {
@@ -2998,8 +3235,21 @@ async function copyRows(list, next) {
 }
 const classAfter = c => { const list = liveClasses(gradeView().classes); return (list[list.indexOf(c) + 1] || {}).id; };
 
-/* ---------- データと控え ---------- */
-const GUARDED = { impRun: '名簿の取り込み', stDel: '生徒の削除', classDel: 'クラスの削除', itemDel: '評価項目の削除', itemCopy: '項目を写す操作', scRun: '採点結果の取り込み', vpDel: '観点の削除', exRange: 'まとめて「免」にする操作', resetPoints: '基準点を自動に戻す操作', trialApply: '基準の変更', lsDel: '授業の日の削除', atRange: 'まとめて出欠を入れる操作', mgRun: 'ファイルをまとめる操作' };
+/* ---------- 操作 ---------- */
+const transferChanges = {
+  guestAt: el => { const s = findStudent(el.dataset.id); if (el.value) s.after = el.value; else delete s.after; },
+  copyCol: el => { (copyCols || (copyCols = {}))[el.dataset.key] = el.checked; return 'view'; },
+  csvNotes: el => { csvNotes = el.checked; return 'view'; }
+};
+const transferClicks = {
+  copyAll: el => { const c = data.classes.find(x => x.id === el.dataset.class); copyRows(transferOrder(c.students).list.filter(s => !isOut(s)), classAfter(c)); },
+  copyBlock: el => { const b = transferBlocks(transferOrder(data.classes.find(c => c.id === el.dataset.class).students).list)[el.dataset.i]; copyRows(b.list); },
+  copyGuest: el => copyRows([findStudent(el.dataset.id)]),
+  csv: () => download(fileLabel(periodLabel(period)) + '.csv', buildCsv(csvNotes), 'text/csv'),
+  csvAll: () => download(fileLabel('評定一覧') + '.csv', buildRatingsCsv(), 'text/csv')
+};
+
+/* 「データと控え」の画面 */
 const timeText = at => new Date(at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
 /* 消した内容はこのタブの中だけに持つ。共用のPCで、閉じたあとに残さないため */
 function eraseKeys(keys, msg, current) {
@@ -3035,7 +3285,48 @@ ${snaps.map(s => `<tr><td>${timeText(s.meta.at)}</td><td>${esc(s.meta.label)}</t
 <p><button class="danger" data-act="wipe">すべて消して最初から</button></p></section>`;
 }
 
-/* ---------- 見本データ ---------- */
+/* ---------- 操作 ---------- */
+const dataClicks = {
+  undo: () => { const u = undo; undo = null; u.run(); },
+  undoClose: () => { undo = null; },
+  bookOpen: el => { if (openBook(el.dataset.id)) toast(`「${titleParts(data).join(' ') || '名前なし'}」を開きました。`); },
+  bookNew: () => {
+    const d = emptyData();
+    if (!data.isSample) { d.settings = JSON.parse(JSON.stringify(data.settings)); d.settings.pointCuts = {}; d.year = data.year || d.year; d.subject = data.subject; }
+    startData(d, true); tab = 'roster';
+    toast('新しいデータを作りました。上の「学年」を選び、名簿を読み込んでください。');
+  },
+  newYear: () => {
+    if (!confirm('設定と名簿だけを写した、新しい年度のデータを作ります。「転出」の生徒は写しません。今のデータは「データと控え」の一覧に残ります。')) return;
+    const d = JSON.parse(JSON.stringify(data));
+    d.id = uid('d'); d.year = data.year ? String(Number(data.year) + 1) : schoolYear(new Date()); d.grade = ''; d.isSample = false;
+    d.items = []; d.settings.pointCuts = {};
+    for (const c of d.classes) delete c.lessons;
+    for (const c of d.classes) c.students = c.students.filter(s => !s.moved).map(s => Object.assign(newStudent(s.no, s.name), { sid: s.sid, skip: s.skip, off: s.off, kr: s.kr }, s.home ? { home: s.home } : {}));
+    startData(d, true); tab = 'roster';
+    toast('新しい年度のデータを作りました。上の「年度」と「学年」を確かめてください。');
+  },
+  bookDel: el => {
+    const id = el.dataset.id, book = readEntry(BOOK + id);
+    if (!confirm(`「${(book && book.meta.title) || '名前なし'}」を、控えも含めてこのブラウザから消しますか?保存したファイルは残ります。`)) return;
+    eraseKeys([BOOK + id, ...snapKeys(id)], 'データを消しました。', id === data.id);
+  },
+  wipe: () => {
+    if (!confirm('このブラウザにある、すべての年度・学年のデータと控えを消しますか?保存したファイルは残ります。')) return;
+    eraseKeys([...storeKeys(BOOK), ...storeKeys(SNAP), LAST, LEGACY], 'すべて消しました。', true);
+    locks.clear(); knownPass.clear();
+  },
+  snapOpen: el => { const s = readEntry(el.dataset.key); if (s) restore(s.json); },
+  fileOpen: () => { $('#btnOpen').click(); return false; },
+  sample: () => {
+    /* 実際のデータを開いているときは、別のデータとして見本を開く */
+    const next = sampleData(), old = data.isSample ? { id: data.id } : listBooks().find(b => b.meta.sample);
+    if (old) next.id = old.id;
+    startData(next, true); unsaved = false; writeBook();
+  }
+};
+
+/* 見本データ(架空の生徒) */
 function sampleData() {
   const d = emptyData();
   d.isSample = true; d.grade = '3年'; d.subject = '数学';
@@ -3069,256 +3360,39 @@ function sampleData() {
   return d;
 }
 
-/* ---------- 操作 ---------- */
-const numberOr = (v, d) => (v === '' || !isFinite(Number(v)) ? d : Number(v));
-const itemById = id => data.items.find(i => i.id === id);
-const hasScores = itemId => data.classes.some(c => c.students.some(s => s.scores[itemId] !== undefined));
+/* 押したとき・選んだときの操作を1つの表に集める */
+const GUARDED = { impRun: '名簿の取り込み', stDel: '生徒の削除', classDel: 'クラスの削除', itemDel: '評価項目の削除', itemCopy: '項目を写す操作', scRun: '採点結果の取り込み', vpDel: '観点の削除', exRange: 'まとめて「免」にする操作', resetPoints: '基準点を自動に戻す操作', trialApply: '基準の変更', lsDel: '授業の日の削除', atRange: 'まとめて出欠を入れる操作', mgRun: 'ファイルをまとめる操作' };
 
+/* 入力欄(data-act)が変わったとき。'view' を返したら画面だけ描き直し、データの変更として残さない */
 const changeActions = {
-  vpName: el => { data.settings.viewpoints.find(v => v.id === el.dataset.id).name = el.value; },
-  scale: el => { data.settings.scale = Number(el.value); },
-  basis: el => { data.settings.basis = el.value; },
-  rateCut: el => { data.settings.rateCuts[data.settings.scale][el.dataset.i] = numberOr(el.value, null); data.settings.cutsOk = true; },
-  pointCut: el => {
-    const s = data.settings, byVp = s.pointCuts[period] || (s.pointCuts[period] = {});
-    const p = byVp[el.dataset.vp] || (byVp[el.dataset.vp] = {});
-    (p[s.scale] || (p[s.scale] = Array(GRADES[s.scale].length - 1).fill(null)))[el.dataset.i] = numberOr(el.value, null);
-    s.cutsOk = true;
-  },
-  gradePoint: el => { data.settings.gradePoints[data.settings.scale][el.dataset.g] = numberOr(el.value, 0); data.settings.cutsOk = true; },
-  hCut: el => { const h = data.settings.hyotei[data.settings.scale]; h.cuts[el.dataset.i] = numberOr(el.value, null); h.count = data.settings.viewpoints.length; data.settings.cutsOk = true; },
-  near: el => { data.settings.near = Math.max(0, numberOr(el.value, 1)); },
-  low: el => { data.settings.low = Math.max(0, numberOr(el.value, 50)); },
-  terms: el => {
-    if (el.value === '2' && data.items.some(i => i.term === 3)) { toast('3学期の評価項目があります。先に学期を変えるか削除してください。'); return 'view'; }
-    if (el.value === '2' && data.classes.some(c => lessonsOf(c, [3]).length)) { toast('3学期の授業の日があります。先に「出欠」で学期を変えるか削除してください。'); return 'view'; }
-    data.settings.terms = Number(el.value);
-  },
-  yearMethod: el => { data.settings.yearMethod = el.value; },
-  reportMethod: el => { data.settings.report.method = el.value; },
-  reportTerm: el => { data.settings.report.terms[el.dataset.t] = el.checked; },
-  termWeight: el => { data.settings.termWeights[el.dataset.t] = Math.max(0, numberOr(el.value, 1)); },
-  itemTerm: el => { itemById(el.dataset.id).term = Number(el.value); },
-  memo: el => { findStudent(el.dataset.id).memo = el.value; },
-  reason: el => { editState(findStudent(el.dataset.id)).reason = el.value; },
-  flagSel: el => {
-    const st = findStudent(el.dataset.id), on = el.checked;
-    if (el.dataset.key === 'hold') editState(st).hold = on; else st[el.dataset.key] = on;
-  },
-  checkFilter: el => { checkFilter = el.value; return 'view'; },
-  checked: el => { const st = findStudent(el.dataset.id); editState(st).checked = el.checked ? signature(st, stateOf(st), ev(st)) : ''; },
-  override: el => {
-    const st = findStudent(el.dataset.id), scale = data.settings.scale;
-    const state = editState(st);
-    const o = state.override[scale] || (state.override[scale] = {});
-    if (el.value === '') delete o[el.dataset.key];
-    else o[el.dataset.key] = el.dataset.key === 'h' ? Number(el.value) : el.value;
-  },
-  itemName: el => { itemById(el.dataset.id).name = el.value; },
-  itemVp: el => { itemById(el.dataset.id).vp = el.value; },
-  itemMax: el => {
-    const it = itemById(el.dataset.id), v = numberOr(el.value, 0);
-    const top = Math.max(0, ...data.classes.flatMap(c => c.students.map(s => (typeof s.scores[it.id] === 'number' ? s.scores[it.id] : 0))));
-    if (v <= 0 || v < top) toast(`満点は ${top || 1} 以上にしてください。`); else it.max = v;
-    /* 満点を直して入るようになった点は、打ち直さなくても入れる */
-    for (const b of badCells()) if (b.item === it.id && !setScore(findStudent(b.id), b.item, b.text)) dropBad(b.id, b.item);
-  },
-  itemWeight: el => { itemById(el.dataset.id).weight = Math.max(0, numberOr(el.value, 1)); },
-  impHeader: el => { importState.headerRow = Number(el.value); guessColumns(importState); return 'view'; },
-  impNo: el => { importState.no = Number(el.value); return 'view'; },
-  impName: el => { importState.name = Number(el.value); return 'view'; },
-  impName2: el => { importState.name2 = Number(el.value); return 'view'; },
-  impClass: el => { importState.klass = Number(el.value); return 'view'; },
-  impGradeCol: el => { importState.grade = Number(el.value); return 'view'; },
-  impSupport: el => { importState.support[el.dataset.n] = el.value; return 'view'; },
-  exchange: el => {
-    const s = findStudent(el.dataset.id); setExchange(s, el.value);
-    toast(s.off ? `${s.name}: 授業を受けていない生徒として、成績の対象から外しました。` : s.kr ? `${s.name}: ${classOf(s).name} に交流で入れました。` : `${s.name}: ${classOf(s).name} に戻しました。`);
-  },
-  special: el => { cls().special = el.checked; },
-  guestAt: el => { const s = findStudent(el.dataset.id); if (el.value) s.after = el.value; else delete s.after; },
-  impSubject: el => { importState.subject = el.value; return 'view'; },
-  impPick: el => { importState.pick = el.value; return 'view'; },
-  impSid: el => { importState.sid = Number(el.value); return 'view'; },
-  impGrade: el => { importState.gradeInput = el.value.normalize('NFKC').trim(); return 'view'; },
-  impClassName: el => { importState.className = el.value; return 'view'; },
-  scVp: el => { Object.assign(scoreImport.cols[el.dataset.n], { vp: el.value, target: '' }); return 'view'; },
-  scTarget: el => { scoreImport.cols[el.dataset.n].target = el.value; return 'view'; },
-  scMax: el => { const v = numberOr(el.value, 0); scoreImport.cols[el.dataset.n].max = v > 0 ? v : null; return 'view'; },
-  scTest: el => { scoreImport.test = el.value; return 'view'; },
-  scName: el => { scoreImport.okNames[el.dataset.n] = el.checked; return 'view'; },
-  scAbsent: el => { scoreImport.exAbsent = el.checked; return 'view'; },
-  scOver: el => { scoreImport.over = el.checked ? scorePlan().overKey : ''; return 'view'; },
-  copyCol: el => { (copyCols || (copyCols = {}))[el.dataset.key] = el.checked; return 'view'; },
-  csvNotes: el => { csvNotes = el.checked; return 'view'; },
+  ...settingsChanges,
+  ...rosterChanges,
+  ...exchangeChanges,
+  ...importChanges,
+  ...scoreChanges,
+  ...scoreImportChanges,
+  ...checkChanges,
+  ...transferChanges,
   ...attendChanges,
   ...reportChanges,
   ...mergeChanges
 };
-
+/* ボタン(data-act)を押したとき。false を返したら描き直さない */
 const clickActions = {
-  vpAdd: () => { data.settings.viewpoints.push({ id: uid('v'), name: '新しい観点' }); changed(); },
-  vpDel: el => {
-    const id = el.dataset.id;
-    if (data.items.some(i => i.vp === id)) return toast('この観点を使っている評価項目があります。先に項目の観点を変えるか削除してください。');
-    if (!confirm(`観点「${vpName(id)}」を削除しますか?`)) return;
-    data.settings.viewpoints = data.settings.viewpoints.filter(v => v.id !== id); changed();
-  },
-  hScale: () => {
-    const s = data.settings, h = s.hyotei[s.scale], n = s.viewpoints.length;
-    h.cuts = h.cuts.map(c => Math.round(c / h.count * n)); h.count = n; changed();
-    toast('範囲を作り直しました。数値を確かめてください。');
-  },
-  cutsOk: () => { data.settings.cutsOk = true; changed(); },
-  rosterPick: () => { $('#rosterFile').click(); return false; },
-  fileOpen: () => { $('#btnOpen').click(); return false; },
-  badDrop: el => { dropBad(el.dataset.id, el.dataset.item); },
-  pasteRead: () => startImport($('#paste').value),
-  impRun: () => runImport(),
-  impCancel: () => { importState = null; },
-  sample: () => {
-    /* 実際のデータを開いているときは、別のデータとして見本を開く */
-    const next = sampleData(), old = data.isSample ? { id: data.id } : listBooks().find(b => b.meta.sample);
-    if (old) next.id = old.id;
-    startData(next, true); unsaved = false; writeBook();
-  },
-  stEdit: el => { editId = el.dataset.id; },
-  stCancel: () => { editId = null; },
-  stSave: el => {
-    const s = findStudent(el.dataset.id), v = studentInput('ed', s);
-    if (!v) return false;
-    const from = classOf(s), moveTo = v.cname !== from.name, renumber = v.no !== s.no;
-    s.name = v.name; s.no = v.no; s.sid = v.sid;
-    if (moveTo || renumber) {
-      from.students = from.students.filter(x => x !== s);
-      const to = classNamed(v.cname);
-      if (moveTo) {
-        s.home = s.home || from.name;
-        if (s.home === to.name) delete s.home;
-        /* 特別支援学級からほかの学級へ移したら、交流の生徒として扱う */
-        s.kr = !!s.home && !isSupport(to) && (s.kr || isSupport(from)); delete s.after;
-        if (!isSupport(to)) s.off = false;
-        if (!from.students.length && !from.lessons) data.classes = data.classes.filter(c => c !== from);
-        if (!isAll()) classId = to.id;
-      }
-      place(to.students, s);
-    }
-    editId = null; changed();
-  },
-  stDel: el => {
-    const s = findStudent(el.dataset.id), c = classOf(s);
-    if (!confirm(`${c.name} ${s.no} ${s.name} を名簿から消しますか?得点・出欠・設定も消えます(直後の「元に戻す」か「データと控え」で戻せます)。転出した生徒は「転出」を使うと残せます。`)) return false;
-    c.students = c.students.filter(x => x !== s); changed();
-  },
-  stAdd: () => {
-    const v = studentInput('add');
-    if (!v) return false;
-    const c = classNamed(v.cname);
-    place(c.students, Object.assign(newStudent(v.no, v.name), { sid: v.sid }));
-    if (!isAll()) classId = c.id;
-    changed(); toast(`${c.name} ${v.no} ${v.name} を足しました。`);
-  },
-  rosterSave: () => download(fileLabel('名簿', today()) + '.csv', buildRosterCsv(), 'text/csv'),
-  template: () => download('名簿のひな形.xlsx', rosterTemplate(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
-  classRename: () => {
-    const name = prompt('クラス名', cls().name);
-    if (name && name.trim()) { if (data.classes.some(c => c !== cls() && c.name === name.trim())) return toast('同じ名前のクラスがあります。'); cls().name = name.trim(); sortClasses(); changed(); }
-  },
-  classDel: () => {
-    const guests = cls().students.filter(s => s.kr).length;
-    if (!confirm(`「${cls().name}」の名簿・得点・出欠を削除しますか?${guests ? `交流の生徒${guests}人の分も消えます。` : ''}(直後の「元に戻す」か「データと控え」で戻せます)`)) return;
-    data.classes = data.classes.filter(c => c !== cls()); classId = null; changed();
-  },
-  undo: () => { const u = undo; undo = null; u.run(); },
-  undoClose: () => { undo = null; },
-  bookOpen: el => { if (openBook(el.dataset.id)) toast(`「${titleParts(data).join(' ') || '名前なし'}」を開きました。`); },
-  bookNew: () => {
-    const d = emptyData();
-    if (!data.isSample) { d.settings = JSON.parse(JSON.stringify(data.settings)); d.settings.pointCuts = {}; d.year = data.year || d.year; d.subject = data.subject; }
-    startData(d, true); tab = 'roster';
-    toast('新しいデータを作りました。上の「学年」を選び、名簿を読み込んでください。');
-  },
-  newYear: () => {
-    if (!confirm('設定と名簿だけを写した、新しい年度のデータを作ります。「転出」の生徒は写しません。今のデータは「データと控え」の一覧に残ります。')) return;
-    const d = JSON.parse(JSON.stringify(data));
-    d.id = uid('d'); d.year = data.year ? String(Number(data.year) + 1) : schoolYear(new Date()); d.grade = ''; d.isSample = false;
-    d.items = []; d.settings.pointCuts = {};
-    for (const c of d.classes) delete c.lessons;
-    for (const c of d.classes) c.students = c.students.filter(s => !s.moved).map(s => Object.assign(newStudent(s.no, s.name), { sid: s.sid, skip: s.skip, off: s.off, kr: s.kr }, s.home ? { home: s.home } : {}));
-    startData(d, true); tab = 'roster';
-    toast('新しい年度のデータを作りました。上の「年度」と「学年」を確かめてください。');
-  },
-  bookDel: el => {
-    const id = el.dataset.id, book = readEntry(BOOK + id);
-    if (!confirm(`「${(book && book.meta.title) || '名前なし'}」を、控えも含めてこのブラウザから消しますか?保存したファイルは残ります。`)) return;
-    eraseKeys([BOOK + id, ...snapKeys(id)], 'データを消しました。', id === data.id);
-  },
-  wipe: () => {
-    if (!confirm('このブラウザにある、すべての年度・学年のデータと控えを消しますか?保存したファイルは残ります。')) return;
-    eraseKeys([...storeKeys(BOOK), ...storeKeys(SNAP), LAST, LEGACY], 'すべて消しました。', true);
-    locks.clear(); knownPass.clear();
-  },
-  snapOpen: el => { const s = readEntry(el.dataset.key); if (s) restore(s.json); },
-  itemMove: el => {
-    /* 画面で隣り合う項目と入れ替える */
-    const shown = shownItems(), it = itemById(el.dataset.id), other = shown[shown.indexOf(it) + Number(el.dataset.d)];
-    if (!other) return;
-    const a = data.items.indexOf(it), b = data.items.indexOf(other);
-    data.items[a] = other; data.items[b] = it; changed();
-  },
-  itemCopy: el => {
-    const labels = Object.fromEntries(periodList(data.settings).map(p => [p.key, p.label]));
-    const list = copyItems(data.items, Number(el.dataset.t), Number(period), labels, () => uid('i'));
-    if (!list.length) return toast('同じ項目がもうあります。');
-    data.items.push(...list); changed(); toast(`${list.length}項目を写しました。`);
-  },
-  testAdd: () => {
-    const name = $('#testName').value.trim(), vps = data.settings.viewpoints;
-    const list = vps.map(v => ({ id: uid('i'), name: `${name} ${vpShort(vps, v.id)}`, vp: v.id, max: numberOr($(`#testMax-${v.id}`).value, 0), weight: 1, term: Number(period) })).filter(i => i.max > 0);
-    if (list.length === 1) list[0].name = name; /* 提出物など、観点1つだけのもの */
-    if (!name) { toast('名前を入れてください。'); $('#testName').focus(); return false; }
-    if (!list.length) { toast('満点を1つ以上入れてください。'); $(`#testMax-${vps[0].id}`).focus(); return false; }
-    if (list.some(n => shownItems().some(i => i.vp === n.vp && i.name === n.name))) { toast('同じ名前のものがもうあります。名前を変えてください。'); return false; }
-    data.items.push(...list); changed();
-    setTimeout(() => { const e = $('#testName'); if (e) e.focus(); }, 0);
-  },
-  scPick: () => { $('#scoreFile').click(); return false; },
-  scRun: () => runScores(),
-  scCancel: () => { scoreImport = null; },
-  itemDel: el => {
-    const it = itemById(el.dataset.id);
-    if (hasScores(it.id) && !confirm(`「${it.name}」には全クラスの得点が入っています。削除しますか?`)) return;
-    data.items = data.items.filter(i => i !== it);
-    for (const c of data.classes) for (const s of c.students) delete s.scores[it.id];
-    changed();
-  },
-  exRange: () => {
-    const st = findStudent($('#exStudent').value);
-    const cols = columnsOfItems();
-    const [a, b] = [Number($('#exFrom').value), Number($('#exTo').value)].sort((x, y) => x - y);
-    let n = 0;
-    for (const i of cols.slice(a, b + 1)) if (st.scores[i.id] === undefined) { st.scores[i.id] = '免'; n++; }
-    if (n) changed();
-    toast(`${st.name}: ${n}項目を「免」にしました(得点がある項目は変えていません)。`);
-  },
-  resetPoints: () => { delete data.settings.pointCuts[period]; changed(); },
-  pasteUndo: () => {
-    /* 貼り付けた後に直した欄はそのままにする */
-    for (const c of pasteLog.changes) { const st = findStudent(c.id); if (st && st.scores[c.item] === c.after) putScore(st, c.item, c.before); }
-    pasteLog = null; changed(); toast('貼り付けを元に戻しました。');
-  },
-  pasteClose: () => { pasteLog = null; },
-  copyAll: el => { const c = data.classes.find(x => x.id === el.dataset.class); copyRows(transferOrder(c.students).list.filter(s => !isOut(s)), classAfter(c)); },
-  copyBlock: el => { const b = transferBlocks(transferOrder(data.classes.find(c => c.id === el.dataset.class).students).list)[el.dataset.i]; copyRows(b.list); },
-  copyGuest: el => copyRows([findStudent(el.dataset.id)]),
-  csv: () => download(fileLabel(periodLabel(period)) + '.csv', buildCsv(csvNotes), 'text/csv'),
-  csvAll: () => download(fileLabel('評定一覧') + '.csv', buildRatingsCsv(), 'text/csv'),
+  ...settingsClicks,
+  ...rosterClicks,
+  ...importClicks,
+  ...scoreClicks,
+  ...scoreImportClicks,
+  ...transferClicks,
+  ...dataClicks,
   ...nowClicks,
   ...attendClicks,
   ...reportClicks,
   ...mergeClicks
 };
 
+/* 画面全体のクリック・入力・キー・貼り付けを受け取り、操作の表へ渡す */
 document.addEventListener('toggle', e => { if (e.target.id === 'items') itemsOpen = e.target.open; }, true);
 document.addEventListener('click', e => {
   const head = e.target.closest('summary'), box = head && head.parentElement;
@@ -3474,10 +3548,8 @@ document.addEventListener('paste', e => {
   pasteLog = { changes, errors };
   render();
 });
-function putScore(st, item, value) {
-  if (value === undefined) delete st.scores[item]; else st.scores[item] = value;
-}
 
+/* 保存ファイルの書き出しと読み込み */
 /* Edge と Chrome では同じファイルに上書きする。使えないブラウザではダウンロードになる */
 /* 保存は専用の .seiseki(中身は JSON。パスワードつきは lock.js の形)。ver 0.14 までの .json も開ける。種類を application/json にすると、保存の候補に .json が混ざる */
 const FILE_EXT = '.seiseki', FILE_MIME = 'application/x-seiseki';
@@ -3538,6 +3610,7 @@ $('#btnOpen').addEventListener('click', async () => {
 });
 window.addEventListener('beforeunload', e => { if (unsaved && storageBroken) e.preventDefault(); });
 
+/* 開いたときの処理。前に開いていたデータを出し、前の版の控えを引き継ぐ */
 try {
   const last = sessionStorage.getItem(LAST) || localStorage.getItem(LAST);
   if (!openBook(last)) { const b = listBooks()[0]; if (b) openBook(b.id); }

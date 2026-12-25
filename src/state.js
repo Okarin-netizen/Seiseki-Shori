@@ -1,0 +1,76 @@
+/* 画面のどこからも使う、今の状態と小さな道具(今のデータ、選んでいるクラス・期間・生徒の名前の出し方) */
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let seq = 0;
+const uid = p => p + Date.now().toString(36) + (seq++).toString(36);
+/* 番号の札は、左から順にたどる。番号のない札は、必要なときだけ開く */
+const TABS = [['roster', '1 名簿'], ['scores', '2 得点'], ['check', '3 要確認'], ['result', '4 結果・書き出し'], ['attend', '出欠'], ['settings', '基準の設定'], ['data', 'データと控え']];
+
+let data = emptyData();
+let tab = 'settings';
+let classId = null;
+let unsaved = false;
+let importState = null;
+let scoreImport = null;
+let period = '1';
+let fileName = '';
+let pasteLog = null;
+let checkFilter = '';
+let editId = null;
+let bads = []; /* 打ち間違えて、まだ入っていない点 { id, item, text } */
+let folds = {}; /* 先生が自分で開け閉めした欄。画面を移ると初めの形に戻る */
+const gradeClass = g => (!g ? 'gN' : g[0] === 'A' ? 'gA' : g[0] === 'C' ? 'gC' : '');
+let storageBroken = false;
+
+/* 表示の対象。classId が 'all'(学年が混ざったデータでは 'all2' など)なら全クラス(cls() は null) */
+const wholes = () => wholeViews(data.classes, data.grade);
+function whole() {
+  if (!/^all\d?$/.test(classId || '')) return null;
+  const list = wholes();
+  return list.find(w => w.key === classId) || list.find(w => w.key === 'all' + data.grade[0]) || list[0] || null;
+}
+const isAll = () => !!whole();
+/* 今見ているクラスの学年の全クラス(分布と CSV に使う) */
+const gradeView = () => whole() || wholes().find(w => w.classes.includes(cls())) || { label: cls().name, classes: [cls()] };
+const cls = () => (isAll() ? null : data.classes.find(c => c.id === classId) || data.classes[0] || null);
+const viewClasses = () => (isAll() ? whole().classes : cls() ? [cls()] : []);
+const viewStudents = () => viewClasses().flatMap(c => c.students);
+const viewName = () => (isAll() ? whole().label : cls().name);
+const classOf = st => data.classes.find(c => c.students.includes(st));
+const classHead = () => (isAll() ? '<th>組</th>' : '');
+const classCell = st => (isAll() ? `<td>${esc(classOf(st).name)}</td>` : '');
+/* 交流の生徒の番号は元の学級のものなので、「交流1」のように出す */
+const noOf = st => (st.kr ? '交流' : '') + st.no;
+const awayText = st => (st.moved ? '転出' : st.off ? '授業を受けていない' : '');
+const fullName = st => `${isAll() ? classOf(st).name + ' ' : ''}${noOf(st)} ${st.name}`;
+/* 授業を受けていない生徒だけの学級は、結果に出さない */
+const liveClasses = list => { const live = list.filter(c => !c.students.length || c.students.some(s => !s.off)); return live.length ? live : list; };
+const sortClasses = () => data.classes.sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true }));
+const ev = s => evaluatePeriod(s, data.items, data.settings, period);
+const stateOf = s => periodState(s, period);
+const editState = s => s.periods[period] || (s.periods[period] = { hold: false, override: {}, reason: '', checked: '' });
+const periodLabel = key => (periodList(data.settings).find(p => p.key === key) || {}).label || '';
+const shownItems = () => data.items.filter(i => periodTerms(data.settings, period).includes(i.term));
+const columnsOfItems = () => data.settings.viewpoints.flatMap(v => shownItems().filter(i => i.vp === v.id).sort((a, b) => a.term - b.term));
+const findStudent = id => data.classes.flatMap(c => c.students).find(s => s.id === id);
+const vpName = id => (data.settings.viewpoints.find(v => v.id === id) || {}).name || '';
+
+/* 押すと開く欄。描き直しても、先生が開け閉めしたままにする */
+const fold = (key, title, note, body, open = false) => `<details data-fold="${key}"${folds[key] ?? open ? ' open' : ''}><summary><b>${title}</b><span class="note">${note}</span></summary>${body}</details>`;
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.style.display = 'none'; }, 5000);
+}
+const option = (v, t, now) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(t)}</option>`;
+
+const today = () => new Date().toLocaleDateString('sv');
+const allStudents = d => d.classes.flatMap(c => c.students);
+
+const fullPoints = vpId => shownItems().filter(i => i.vp === vpId).reduce((a, i) => a + i.max * i.weight, 0);
+
+const numberOr = (v, d) => (v === '' || !isFinite(Number(v)) ? d : Number(v));
+const itemById = id => data.items.find(i => i.id === id);
+const hasScores = itemId => data.classes.some(c => c.students.some(s => s.scores[itemId] !== undefined));
