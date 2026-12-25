@@ -84,7 +84,7 @@ function supportRows(everyRow, pick, multi) {
   }
   const skip = new Set(rows.map(r => r.x));
   const names = everyRow.filter(x => !skip.has(x) && (pick === 'all' || rowGrade(x.cls) === pick)).map(x => classLabel(x.cls, multi)).filter(Boolean);
-  const places = [...new Set([...names, ...(data.isSample ? [] : plainClasses().map(c => c.name))])].sort(compareNames);
+  const places = uniq([...names, ...(data.isSample ? [] : plainClasses().map(c => c.name))]).sort(compareNames);
   for (const r of rows) {
     const v = cellAt(r.x.r, importState.exchange), k = splitClass('', v), to = classLabel(k, multi);
     const preset = /受けていない|入れない/.test(v) ? 'off' : v && places.includes(to) && !(k.g && pick !== 'all' && k.g !== pick) ? 'to:' + to : r.lost ? '' : 'own';
@@ -95,7 +95,7 @@ function supportRows(everyRow, pick, multi) {
 function supportPicker() {
   const { rows, places } = importRows().support, fresh = rows.filter(r => !r.known);
   if (!rows.length) return '';
-  const left = fresh.filter(r => !r.choice), names = [...new Set(left.map(r => r.cname || '(組なし)'))];
+  const left = fresh.filter(r => !r.choice), names = uniq(left.map(r => r.cname || '(組なし)'));
   return `<h3>特別支援学級などの生徒 ${rows.length}人</h3>
 ${rows.length > fresh.length ? `<p class="note">前に取り込んだ ${rows.length - fresh.length}人は、今の学級のままです。変えるときは、取り込んだあとに「特別支援学級の生徒の交流学級」で選びます。</p>` : ''}
 ${fresh.length ? `<p class="note">交流学級で授業を受けている生徒は、その学級を選びます。取り込んだあとでも変えられます。</p>
@@ -105,7 +105,7 @@ ${left.length ? `<div class="alert bad">学年が分からない${left.length}�
 }
 /* 名簿の行の学年('2' など)。分からなければ '' */
 const rowGrade = c => (/^\d+$/.test(c.g) ? String(Number(c.g)) : gradeOfClass(c.k));
-const gradesIn = body => [...new Set(body.map(x => rowGrade(x.cls)).filter(Boolean))].sort();
+const gradesIn = body => uniq(body.map(x => rowGrade(x.cls)).filter(Boolean)).sort();
 /* 取り込む学年。'all' は全部、'' は先生がまだ選んでいない */
 function pickedGrade(grades) {
   if (grades.length < 2) return 'all';
@@ -118,7 +118,7 @@ function gradePicker() {
   const body = importBody(), grades = gradesIn(body);
   if (grades.length < 2) return '';
   const pick = pickedGrade(grades);
-  return `<div class="alert"><b>この名簿には${grades.map(g => g + '年').join('・')}の生徒が入っています。</b><br><label>取り込む学年 <select data-act="impPick"><option value="">選んでください</option>${[...grades.map(g => [g, `${g}年だけ`]), ['all', 'すべての学年(複数学年で1つのデータ)']].map(([v, t]) => `<option value="${v}"${v === pick ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>`;
+  return `<div class="alert"><b>この名簿には${grades.map(g => g + '年').join('・')}の生徒が入っています。</b><br><label>取り込む学年 <select data-act="impPick"><option value="">選んでください</option>${options([...grades.map(g => [g, `${g}年だけ`]), ['all', 'すべての学年(複数学年で1つのデータ)']], pick)}</select></label></div>`;
 }
 /* 名簿の学年が1つに決まるときだけ返す('2年' など)。すべての学年を選んだら '複数学年' */
 function importGrade() {

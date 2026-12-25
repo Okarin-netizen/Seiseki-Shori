@@ -8,7 +8,7 @@ let stamp = ''; /* このタブが最後に読み書きした控えの印 */
 let lastSnapAt = 0;
 let loads = 0;
 let undo = null;
-const metaOf = d => ({ at: Date.now(), title: titleParts(d).join(' '), n: allStudents(d).length, m: allStudents(d).reduce((a, s) => a + Object.keys(s.scores).length, 0) });
+const metaOf = d => ({ at: Date.now(), title: dataTitle(d), n: allStudents(d).length, m: allStudents(d).reduce((a, s) => a + Object.keys(s.scores).length, 0) });
 
 function writeBook() {
   const next = uid('w') + tabId;

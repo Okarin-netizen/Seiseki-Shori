@@ -2,20 +2,6 @@
 function viewSettings() {
   const s = data.settings, g = GRADES[s.scale];
   const vpRows = s.viewpoints.map(v => `<tr><td><input data-act="vpName" data-id="${v.id}" value="${esc(v.name)}" size="28"></td><td><button class="danger" data-act="vpDel" data-id="${v.id}">削除</button></td></tr>`).join('');
-  const head = g.slice(0, -1).map(x => `<th>${x} の下限</th>`).join('');
-  let cutTable;
-  if (s.basis === 'rate') {
-    const bad = !cutRates(s, null, 1);
-    cutTable = `<table class="form"><tr>${head}</tr><tr>${s.rateCuts[s.scale].map((c, i) => `<td><input type="number" data-act="rateCut" data-i="${i}" value="${c ?? ''}"> %</td>`).join('')}</tr></table>` +
-      (bad ? '<div class="alert bad">左から順に小さくなる数値を入れてください。今は判定できません。</div>' : `<p class="note">下限ちょうどは上の段階です。どれにも届かなければ ${g[g.length - 1]}。全観点で共通です。</p>`);
-  } else {
-    cutTable = `<h3>${periodLabel(period)}の基準点</h3><div class="scroll"><table class="form cuts"><tr><th>観点</th><th>満点(重み込み)</th>${head}</tr>` + s.viewpoints.map(v => {
-      const full = fullPoints(v.id);
-      const p = ((s.pointCuts[period] || {})[v.id] || {})[s.scale] || [];
-      const warn = !full ? 'この期間の項目がありません' : !cutRates(s, v.id, full, period) ? '順序が違うため判定できません' : p.some(x => x > full) ? '満点を超えています' : '';
-      return `<tr><td>${esc(v.name)}${warn ? `<br><span class="tag">${warn}</span>` : ''}</td><td class="num">${full}</td>${g.slice(0, -1).map((_, i) => `<td><input type="number" data-act="pointCut" data-vp="${v.id}" data-i="${i}" value="${p[i] ?? ''}" placeholder="${full ? Math.round(full * s.rateCuts[s.scale][i] / 10) / 10 : ''}"> 点</td>`).join('')}</tr>`;
-    }).join('') + `</table></div><p><button data-act="resetPoints">この期間を自動に戻す</button> <span class="note">基準点は期間ごとです(上の「期間」で切り替え)。空の欄は、その期間の満点に得点率の割合を掛けた点(薄い数字)を使います。「免」や空欄がある生徒は、同じ比率に換算します。</span></p>`;
-  }
   const h = s.hyotei[s.scale];
   return `<div class="sheet"><div>
 <section><h2>観点</h2><table class="form">${vpRows}</table><p><button data-act="vpAdd">観点を追加</button></p></section>
@@ -25,7 +11,7 @@ function viewSettings() {
      <label><input type="radio" name="scale" data-act="scale" value="5"${s.scale === 5 ? ' checked' : ''}> 5段階(A○・A・B・C○・C)</label> <span class="note">C○は、Cより良く、Bに届かない段階です。</span></p>
   <p><label><input type="radio" name="basis" data-act="basis" value="rate"${s.basis === 'rate' ? ' checked' : ''}> 得点率で決める</label>
      <label><input type="radio" name="basis" data-act="basis" value="points"${s.basis === 'points' ? ' checked' : ''}> 得点の合計で決める</label></p>
-  ${cutTable}
+  ${s.basis === 'rate' ? rateCutTable() : pointCutTable()}
 </section></div><div>
 <section><h2>評定の案</h2>
   <p class="note">観点ごとの評価を点に換えて合計し、合計の範囲で決めます。</p>
@@ -38,15 +24,35 @@ function viewSettings() {
   <p><label><input type="radio" name="terms" data-act="terms" value="3"${s.terms === 3 ? ' checked' : ''}> 3学期制</label>
      <label><input type="radio" name="terms" data-act="terms" value="2"${s.terms === 2 ? ' checked' : ''}> 2学期制(前期・後期)</label></p>
   <p>学年末の評定の出し方: ${methodSelect('yearMethod', s.yearMethod)}</p>
-  <p>調査書の評定の出し方: ${methodSelect('reportMethod', s.report.method)} 使う学期: ${periodList(s).slice(0, s.terms).map(p => `<label><input type="checkbox" data-act="reportTerm" data-t="${p.key}"${s.report.terms[p.key] ? ' checked' : ''}> ${p.label}</label>`).join('')}</p>
+  <p>調査書の評定の出し方: ${methodSelect('reportMethod', s.report.method)} 使う学期: ${termList().map(p => `<label><input type="checkbox" data-act="reportTerm" data-t="${p.key}"${s.report.terms[p.key] ? ' checked' : ''}> ${p.label}</label>`).join('')}</p>
   ${periodTerms(s, 'report').length ? '' : '<div class="alert bad">調査書に使う学期を1つ以上選んでください。</div>'}
-  <p>学期の重み(「学期の平均」で使う): ${periodList(s).slice(0, s.terms).map(p => `<label>${p.label} <input type="number" min="0" step="0.5" data-act="termWeight" data-t="${p.key}" value="${s.termWeights[p.key]}" style="width:4em"></label>`).join('')}</p>
+  <p>学期の重み(「学期の平均」で使う): ${termList().map(p => `<label>${p.label} <input type="number" min="0" step="0.5" data-act="termWeight" data-t="${p.key}" value="${s.termWeights[p.key]}" style="width:4em"></label>`).join('')}</p>
   <p class="note">「得点をまとめて判定」は、対象の学期の得点を合わせて、上の基準で判定します。「学期の平均」は、学期の評価と評定を平均して四捨五入します。重み0の学期は平均に入れません。</p>
 </section>
 <section><h2>「要確認」の条件</h2>
   <p><label>境界まで <input type="number" data-act="near" value="${s.near}" style="width:4em"> % 以内</label>
      <label>得点のある項目が観点内の <input type="number" data-act="low" value="${s.low}" style="width:4em"> % 未満</label></p>
 </section></div></div>`;
+}
+
+const cutHead = () => GRADES[data.settings.scale].slice(0, -1).map(x => `<th>${x} の下限</th>`).join('');
+/* 得点率の下限を入れる表(全観点で共通) */
+function rateCutTable() {
+  const s = data.settings, g = GRADES[s.scale];
+  return `<table class="form"><tr>${cutHead()}</tr><tr>${s.rateCuts[s.scale].map((c, i) => `<td><input type="number" data-act="rateCut" data-i="${i}" value="${c ?? ''}"> %</td>`).join('')}</tr></table>` +
+    (cutRates(s, null, 1) ? `<p class="note">下限ちょうどは上の段階です。どれにも届かなければ ${g[g.length - 1]}。全観点で共通です。</p>` : '<div class="alert bad">左から順に小さくなる数値を入れてください。今は判定できません。</div>');
+}
+/* 得点の合計の下限を入れる表(期間と観点ごと) */
+function pointCutTable() {
+  const s = data.settings;
+  const rows = s.viewpoints.map(v => {
+    const full = fullPoints(v.id), points = ((s.pointCuts[period] || {})[v.id] || {})[s.scale] || [];
+    const warn = !full ? 'この期間の項目がありません' : !cutRates(s, v.id, full, period) ? '順序が違うため判定できません' : points.some(x => x > full) ? '満点を超えています' : '';
+    /* 空の欄に薄く出す、得点率から計算した点(小数第1位まで) */
+    const auto = i => (full ? Math.round(full * s.rateCuts[s.scale][i] / 10) / 10 : '');
+    return `<tr><td>${esc(v.name)}${warn ? `<br><span class="tag">${warn}</span>` : ''}</td><td class="num">${full}</td>${GRADES[s.scale].slice(0, -1).map((_, i) => `<td><input type="number" data-act="pointCut" data-vp="${v.id}" data-i="${i}" value="${points[i] ?? ''}" placeholder="${auto(i)}"> 点</td>`).join('')}</tr>`;
+  }).join('');
+  return `<h3>${periodLabel(period)}の基準点</h3><div class="scroll"><table class="form cuts"><tr><th>観点</th><th>満点(重み込み)</th>${cutHead()}</tr>${rows}</table></div><p><button data-act="resetPoints">この期間を自動に戻す</button> <span class="note">基準点は期間ごとです(上の「期間」で切り替え)。空の欄は、その期間の満点に得点率の割合を掛けた点(薄い数字)を使います。「免」や空欄がある生徒は、同じ比率に換算します。</span></p>`;
 }
 
 function methodSelect(act, value) {
@@ -73,7 +79,7 @@ function emptyTerms(key = period) {
 function partialNote() {
   const t = emptyTerms();
   if (!t.length) return '';
-  const names = t.map(x => periodLabel(String(x))).join('・');
+  const names = termsText(t);
   const average = periodMethod(data.settings, period) === 'average';
   return `<div class="alert bad"><b>途中の結果です。</b>${names}の得点がまだありません。${average ? '「学期の平均」では、そろうまで空欄になります。' : '入力のある学期だけで出しています。'}</div>`;
 }

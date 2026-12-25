@@ -248,13 +248,13 @@ function viewMerge() {
   const p = mergePlan(), out = p.data, rejected = [...mergeState.bad, ...p.rejected];
   const list = a => `<ul class="list">${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
   const show = v => (typeof v === 'string' ? `「${v}」` : v);
-  const sources = [...new Set(p.conflicts.flatMap(c => c.values.flatMap(v => v.from)))];
+  const sources = uniq(p.conflicts.flatMap(c => c.values.flatMap(v => v.from)));
   const rows = out.classes.map(c => {
     const old = data.classes.find(x => x.id === c.id), blank = blankCount(c.students, out.items);
     return `<tr><td>${esc(c.name)}</td><td class="num">${old ? scoreCount(old.students, data.items) : '—'}</td>${p.used.map(l => { const n = (p.counts[c.name] || {})[l]; return `<td class="num">${n ? `<b>+${n}</b>` : '—'}</td>`; }).join('')}<td class="num">${scoreCount(c.students, out.items)}</td><td class="num">${blank ? `<span class="tag">${blank}</span>` : '0'}</td></tr>`;
   }).join('');
   return `<section id="merge"><h2>先生ごとのファイルを1つにまとめる</h2>
-<p class="note">まだ何も入れていません。今のデータ(${esc(titleParts(data).join(' ') || '名前なし')})に、下の内容を足します。片方だけに入っている点は、入っている方を使います。先生が点を消して空欄にしたことは伝わらないので、今のデータでも消してください。</p>
+<p class="note">まだ何も入れていません。今のデータ(${esc(dataTitle() || '名前なし')})に、下の内容を足します。片方だけに入っている点は、入っている方を使います。先生が点を消して空欄にしたことは伝わらないので、今のデータでも消してください。</p>
 ${rejected.length ? `<div class="alert bad"><b>まとめないファイル ${rejected.length}件</b>${list(rejected.map(x => `${x.label}: ${x.why}`))}</div>` : ''}
 ${p.used.length ? `<div class="scroll"><table id="mgTable"><tr><th>クラス</th><th>今ある点の数</th>${p.used.map(l => `<th>${esc(l)}</th>`).join('')}<th>まとめた後の数</th><th>空欄</th></tr>${rows}</table></div>` : ''}
 ${p.lost.length ? `<div class="alert bad"><b>入れられないもの ${p.lost.length}件</b>${list(p.lost)}</div>` : ''}

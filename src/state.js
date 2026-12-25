@@ -50,10 +50,18 @@ const fullName = st => `${isAll() ? classOf(st).name + ' ' : ''}${noOf(st)} ${st
 /* 授業を受けていない生徒だけの学級は、結果に出さない */
 const liveClasses = list => { const live = list.filter(c => !c.students.length || c.students.some(s => !s.off)); return live.length ? live : list; };
 const sortClasses = () => data.classes.sort((a, b) => compareNames(a.name, b.name));
+const dataTitle = (d = data) => titleParts(d).join(' ');
+/* その学期だけの判定(学年末と調査書の参考に出す) */
+const evTerm = (s, t) => evaluatePeriod(s, data.items, data.settings, String(t));
 const ev = s => evaluatePeriod(s, data.items, data.settings, period);
 const stateOf = s => periodState(s, period);
 const editState = s => s.periods[period] || (s.periods[period] = newPeriodState());
 const periodLabel = key => (periodList(data.settings).find(p => p.key === key) || {}).label || '';
+/* 学年末と調査書を除いた、学期だけの一覧 */
+const termList = () => periodList(data.settings).slice(0, data.settings.terms);
+/* 学期の番号(1・2・3)から名前 */
+const termLabel = t => periodLabel(String(t));
+const termsText = terms => terms.map(termLabel).join('・');
 const shownItems = () => data.items.filter(i => periodTerms(data.settings, period).includes(i.term));
 const columnsOfItems = () => data.settings.viewpoints.flatMap(v => shownItems().filter(i => i.vp === v.id).sort((a, b) => a.term - b.term));
 const findStudent = id => allStudents(data).find(s => s.id === id);
@@ -71,6 +79,11 @@ function toast(msg) {
 }
 /* 選ぶ欄の1行。now は今選んでいる値 */
 const option = (v, t, now) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(t)}</option>`;
+const options = (pairs, now) => pairs.map(([v, t]) => option(v, t, now)).join('');
+const studentOptions = (list, now) => options(list.map(s => [s.id, fullName(s)]), now);
+const viewpointOptions = now => options(data.settings.viewpoints.map(v => [v.id, v.name]), now);
+/* 学期を選ぶ欄。term は 1・2・3 */
+const termOptions = term => options(termList().map(p => [p.key, p.label]), String(term));
 
 const today = () => new Date().toLocaleDateString('sv');
 

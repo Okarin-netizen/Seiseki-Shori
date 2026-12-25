@@ -26,7 +26,7 @@ ${books.length ? `<div class="scroll"><table><tr><th>データ</th><th>生徒</t
 ${books.map(b => `<tr${b.id === data.id ? ' class="now"' : ''}><td><b>${esc(b.meta.title || '名前なし')}</b>${b.meta.sample ? ' <span class="tag">見本</span>' : ''}</td>${count(b.meta)}<td>${timeText(b.meta.at)}</td><td>${b.meta.unsaved ? '未保存の変更あり' : b.meta.fileName ? '保存済み' : '—'}</td><td class="acts">${b.id === data.id ? '開いています' : `<button data-act="bookOpen" data-id="${esc(b.id)}">開く</button>`} <button class="danger" data-act="bookDel" data-id="${esc(b.id)}">消す</button></td></tr>`).join('')}</table></div>` : '<p>まだデータがありません。</p>'}
 <p><button data-act="bookNew">別の学年・教科のデータを作る(設定だけ写す)</button> <button data-act="newYear"${data.classes.length ? '' : ' disabled'}>新しい年度のデータを作る(設定と名簿だけ写す)</button></p></section>
 ${viewMerge()}
-<section>${fold('snaps', '前の状態に戻す', snaps.length ? `控え ${snaps.length}回分。押すと選べます` : 'まだ控えがありません', `<p class="note">「${esc(titleParts(data).join(' ') || '今のデータ')}」の控えです。戻したあとでも、戻す前の状態にまた戻せます。</p>
+<section>${fold('snaps', '前の状態に戻す', snaps.length ? `控え ${snaps.length}回分。押すと選べます` : 'まだ控えがありません', `<p class="note">「${esc(dataTitle() || '今のデータ')}」の控えです。戻したあとでも、戻す前の状態にまた戻せます。</p>
 ${snaps.length ? `<div class="scroll" style="max-height:50vh"><table><tr><th>日時</th><th>控えの内容</th><th>生徒</th><th>得点</th><th></th></tr>
 ${snaps.map(s => `<tr><td>${timeText(s.meta.at)}</td><td>${esc(s.meta.label)}</td>${count(s.meta)}<td><button data-act="snapOpen" data-key="${esc(s.key)}">この状態に戻す</button></td></tr>`).join('')}</table></div>` : '<p>まだ控えがありません。</p>'}`)}</section>
 <section><h2>このブラウザから消す</h2>
@@ -38,16 +38,16 @@ ${snaps.map(s => `<tr><td>${timeText(s.meta.at)}</td><td>${esc(s.meta.label)}</t
 const dataClicks = {
   undo: () => { const u = undo; undo = null; u.run(); },
   undoClose: () => { undo = null; },
-  bookOpen: el => { if (openBook(el.dataset.id)) toast(`「${titleParts(data).join(' ') || '名前なし'}」を開きました。`); },
+  bookOpen: el => { if (openBook(el.dataset.id)) toast(`「${dataTitle() || '名前なし'}」を開きました。`); },
   bookNew: () => {
     const d = emptyData();
-    if (!data.isSample) { d.settings = JSON.parse(JSON.stringify(data.settings)); d.settings.pointCuts = {}; d.year = data.year || d.year; d.subject = data.subject; }
+    if (!data.isSample) { d.settings = deepCopy(data.settings); d.settings.pointCuts = {}; d.year = data.year || d.year; d.subject = data.subject; }
     startData(d, true); tab = 'roster';
     toast('新しいデータを作りました。上の「学年」を選び、名簿を読み込んでください。');
   },
   newYear: () => {
     if (!confirm('設定と名簿だけを写した、新しい年度のデータを作ります。「転出」の生徒は写しません。今のデータは「データと控え」の一覧に残ります。')) return;
-    const d = JSON.parse(JSON.stringify(data));
+    const d = deepCopy(data);
     d.id = uid('d'); d.year = data.year ? String(Number(data.year) + 1) : schoolYear(new Date()); d.grade = ''; d.isSample = false;
     d.items = []; d.settings.pointCuts = {};
     for (const c of d.classes) delete c.lessons;

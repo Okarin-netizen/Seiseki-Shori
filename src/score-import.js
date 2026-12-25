@@ -7,11 +7,11 @@ function startScores(rows, file) {
   scoreImport = { file, table, test: testNameOf(file), okNames: {}, exAbsent: false, over: '', cols: table.cols.map(c => ({ ...c, fixed: c.max !== null, vp: guessVp(c.label, data.settings.viewpoints), target: '' })) };
   render();
 }
-/* 今の選び方で何が入るか。描くたびに作り直すので、ほかのタブで変わった点にも合う */
-function scorePlan() {
-  const st = scoreImport, vps = data.settings.viewpoints, term = Number(period), isTerm = isTermKey(period);
-  const here = isTerm ? data.items.filter(i => i.term === term) : [], seen = [];
-  const cols = st.cols.filter(c => vps.some(v => v.id === c.vp)).map(c => {
+/* 取り込む列ごとの、入れる先の項目(今ある項目か、新しく作る項目の名前)と満点 */
+function scoreColumns() {
+  const st = scoreImport, vps = data.settings.viewpoints, seen = [];
+  const here = isTermKey(period) ? data.items.filter(i => i.term === Number(period)) : [];
+  return st.cols.filter(c => vps.some(v => v.id === c.vp)).map(c => {
     let name = st.table.saiten ? `${st.test.trim() || 'テスト'} ${vpShort(vps, c.vp)}` : c.label;
     if (seen.includes(c.vp + name)) name += `(${c.label})`;
     seen.push(c.vp + name);
@@ -19,38 +19,45 @@ function scorePlan() {
     const max = c.max || (item && item.max);
     return { c, i: c.i, name, item, itemId: item && item.id, max };
   });
+}
+/* 直すまで取り込めない理由 */
+function scoreProblems(cols) {
   const bad = [];
   for (const x of cols) {
     if (!x.max) bad.push(`「${x.c.label}」の満点を入れてください。`);
     else if (x.item && x.item.max !== x.max) bad.push(`「${x.c.label}」の満点は${x.max}ですが、入れる先の「${x.item.name}」は${x.item.max}です。「新しい項目を作る」を選ぶか、「やめる」を押して項目の満点を直してください。`);
     if (x.item && cols.some(y => y !== x && y.item === x.item)) bad.push(`「${x.c.label}」の入れる先が、ほかの列と同じです。`);
   }
-  if (!isTerm) bad.push('上の「期間」で、点を入れる学期を選んでください。');
+  if (!isTermKey(period)) bad.push('上の「期間」で、点を入れる学期を選んでください。');
   if (!cols.length) bad.push('取り込む列の「観点」を選んでください。');
+  return uniq(bad);
+}
+/* 今の選び方で何が入るか。描くたびに作り直すので、ほかのタブで変わった点にも合う */
+function scorePlan() {
+  const st = scoreImport, cols = scoreColumns();
   const people = data.classes.flatMap(c => c.students.map(s => ({ s, cname: c.name })));
   const all = matchScores(st.table.rows, people).map((m, n) => ({ ...m, n }));
   const ok = all.filter(m => m.student && !m.why);
   const use = ok.filter(m => !m.nameDiff || st.okNames[m.n]).map(m => ({ ...m, ...scoreCells(m, cols, st.exAbsent) }));
-  const classes = new Set(ok.map(m => classOf(m.student)));
-  const listed = new Set(all.map(m => m.student));
+  const classes = uniq(ok.map(m => classOf(m.student))), listed = new Set(all.map(m => m.student));
   /* 書きかえる中身。学期や入れる先を変えたら、「書きかえてよい」を付け直してもらう */
   const over = use.flatMap(m => m.cells.filter(x => x.before !== undefined).map(x => [m.student.id, cols[x.n].itemId, x.before, x.after]));
   return {
-    cols, bad: [...new Set(bad)], use, out: all.filter(m => m.why), diff: ok.filter(m => m.nameDiff),
-    rest: [...classes].flatMap(c => c.students).filter(s => !isAway(s) && !listed.has(s)),
+    cols, bad: scoreProblems(cols), use, out: all.filter(m => m.why), diff: ok.filter(m => m.nameDiff),
+    rest: classes.flatMap(c => c.students).filter(s => !isAway(s) && !listed.has(s)),
     changes: use.reduce((a, m) => a + m.cells.length, 0), over: over.length, overKey: JSON.stringify(over)
   };
 }
 function viewScoreImport() {
-  const st = scoreImport, s = data.settings, p = scorePlan();
+  const st = scoreImport, p = scorePlan();
   const here = data.items.filter(i => String(i.term) === period);
   const who = x => `${esc(classOf(x).name)} ${esc(noOf(x))} ${esc(x.name)}`;
   const rowName = r => esc([r.sid || r.no, r.name].filter(Boolean).join(' '));
   const colRows = st.cols.map((c, n) => {
     const x = p.cols.find(y => y.c === c);
-    return `<tr><td>${esc(c.label)}</td><td><select data-act="scVp" data-n="${n}"><option value="">取り込まない</option>${s.viewpoints.map(v => `<option value="${v.id}"${v.id === c.vp ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></td>
+    return `<tr><td>${esc(c.label)}</td><td><select data-act="scVp" data-n="${n}"><option value="">取り込まない</option>${viewpointOptions(c.vp)}</select></td>
 <td>${c.fixed ? c.max : x ? `<input type="number" min="1" data-act="scMax" data-n="${n}" value="${c.max ?? ''}" placeholder="${x.item ? x.item.max : ''}">` : '—'}</td>
-<td>${x ? `<select data-act="scTarget" data-n="${n}"><option value="new">新しい項目を作る: ${esc(x.name)}</option>${here.filter(i => i.vp === c.vp || i === x.item).map(i => `<option value="${i.id}"${i === x.item ? ' selected' : ''}>今ある項目: ${esc(i.name)}(/${i.max})</option>`).join('')}</select>` : '—'}</td></tr>`;
+<td>${x ? `<select data-act="scTarget" data-n="${n}"><option value="new">新しい項目を作る: ${esc(x.name)}</option>${options(here.filter(i => i.vp === c.vp || i === x.item).map(i => [i.id, `今ある項目: ${i.name}(/${i.max})`]), x.itemId)}</select>` : '—'}</td></tr>`;
   }).join('');
   const absent = p.use.filter(m => m.absent), errors = p.use.filter(m => m.errors.length), aside = p.use.filter(m => m.row.state === '集計から外す');
   const cell = (m, n) => {

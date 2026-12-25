@@ -16,22 +16,23 @@ function showTabs() {
   const left = data.classes.length ? checkList().filter(x => !isChecked(x)).length : 0;
   $('#tabs').innerHTML = TABS.map(([k, label]) => `<button data-tab="${k}" class="${[/^\d/.test(label) ? '' : 'aux', k === tab ? 'on' : ''].filter(Boolean).join(' ')}">${label}${k === 'check' && left ? `<span class="badge" title="未確認の人数">${left}</span>` : ''}</button>`).join('');
 }
+/* 見出し札ごとの画面 */
+const VIEWS = { settings: viewSettings, roster: viewRoster, scores: viewScores, attend: viewAttend, check: viewCheck, result: viewResult, data: viewData };
 function render() {
   classId = isAll() ? whole().key : cls() ? cls().id : null;
   if (!periodList(data.settings).some(p => p.key === period) || (data.settings.terms === 2 && period === '3')) period = '1';
-  $('#periodSel').innerHTML = periodList(data.settings).map(p => `<option value="${p.key}"${p.key === period ? ' selected' : ''}>${p.label}</option>`).join('');
+  $('#periodSel').innerHTML = options(periodList(data.settings).map(p => [p.key, p.label]), period);
   $('#subject').value = data.subject;
   $('#year').value = data.year;
-  $('#grade').innerHTML = ['', ...GRADE_NAMES].map(g => `<option value="${g}"${g === data.grade ? ' selected' : ''}>${g || '—'}</option>`).join('');
-  document.title = [titleParts(data).join(' '), '成績処理(試作版)'].filter(Boolean).join(' - ');
+  $('#grade').innerHTML = options(['', ...GRADE_NAMES].map(g => [g, g || '—']), data.grade);
+  document.title = [dataTitle(), '成績処理(試作版)'].filter(Boolean).join(' - ');
   showNotice();
-  const wholeOpts = wholes().map(w => `<option value="${w.key}"${w.key === classId ? ' selected' : ''}>${w.label}</option>`).join('');
-  $('#classSel').innerHTML = data.classes.length ? wholeOpts + data.classes.map(x => `<option value="${x.id}"${x.id === classId ? ' selected' : ''}>${esc(x.name)}</option>`).join('') : '<option>(名簿なし)</option>';
+  $('#classSel').innerHTML = data.classes.length ? options([...wholes().map(w => [w.key, w.label]), ...data.classes.map(c => [c.id, c.name])], classId) : '<option>(名簿なし)</option>';
   $('#classSel').parentElement.hidden = !data.classes.length;
   showTabs();
   const sample = data.isSample ? '<p class="sample"><b>見本</b>架空の生徒です。「1 名簿」で実際の名簿を読み込むと、入れかわります。</p>' : '';
   const scroll = [...document.querySelectorAll('.scroll')].map(e => [e.scrollLeft, e.scrollTop]);
-  $('#main').innerHTML = sample + ({ settings: viewSettings, roster: viewRoster, scores: viewScores, attend: viewAttend, check: viewCheck, result: viewResult, data: viewData })[tab]();
+  $('#main').innerHTML = sample + VIEWS[tab]();
   document.querySelectorAll('.scroll').forEach((e, i) => { if (scroll[i]) [e.scrollLeft, e.scrollTop] = scroll[i]; });
   showSaveState(); showNow();
 }
