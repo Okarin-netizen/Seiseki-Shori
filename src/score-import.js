@@ -9,7 +9,7 @@ function startScores(rows, file) {
 }
 /* 今の選び方で何が入るか。描くたびに作り直すので、ほかのタブで変わった点にも合う */
 function scorePlan() {
-  const st = scoreImport, vps = data.settings.viewpoints, term = Number(period), isTerm = /^\d$/.test(period);
+  const st = scoreImport, vps = data.settings.viewpoints, term = Number(period), isTerm = isTermKey(period);
   const here = isTerm ? data.items.filter(i => i.term === term) : [], seen = [];
   const cols = st.cols.filter(c => vps.some(v => v.id === c.vp)).map(c => {
     let name = st.table.saiten ? `${st.test.trim() || 'テスト'} ${vpShort(vps, c.vp)}` : c.label;

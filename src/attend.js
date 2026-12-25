@@ -23,7 +23,7 @@ const attendName = (st, l, mark) => `${st.name} ${lessonText(l)} ${ATTEND[mark] 
 
 function viewAttend() {
   if (!data.classes.length) return noRoster();
-  const c = cls(), isTerm = /^\d$/.test(period), students = viewStudents().filter(s => !s.off);
+  const c = cls(), isTerm = isTermKey(period), students = viewStudents().filter(s => !s.off);
   const title = `${esc(viewName())}の出欠(${periodLabel(period)})`;
   const who = st => `<td class="who">${esc(fullName(st))}${st.moved ? ' <span class="tag skip">転出</span>' : ''}</td>`;
   const body = (cols, cells) => `<div class="scroll tall" style="margin-top:8px"><table id="grid" class="attend"><thead><tr><th class="who">${isAll() ? '組 ' : ''}番号 氏名</th>${COUNT_HEAD}${cols}</tr></thead>

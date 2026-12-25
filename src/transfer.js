@@ -27,13 +27,13 @@ ${liveClasses(viewClasses()).map(transferSection).join('')}
 <p><button data-act="csv">${periodLabel(period)}の CSV(${wholes().length > 1 ? esc(gradeView().label) : '全クラス'})を保存</button> <button data-act="csvAll">全期間の評定一覧 CSV を保存</button> <span class="note">Excel でそのまま開けます。飛ばす生徒も含みます。</span></p></section>`;
 }
 /* 学年末と調査書で参考に並べる学期。計算に使わない学期も見せる */
-const refTerms = () => (/^\d$/.test(period) ? [] : periodTerms(data.settings, 'year'));
+const refTerms = () => (isTermKey(period) ? [] : periodTerms(data.settings, 'year'));
 function unusedTerms() {
   const used = periodTerms(data.settings, period), rest = refTerms().filter(t => !used.includes(t));
   return rest.length && used.length ? `${rest.map(t => periodLabel(String(t))).join('・')}は、${periodLabel(period)}の自動の計算には入っていません。` : '';
 }
 function periodNote() {
-  if (/^\d$/.test(period)) return '';
+  if (isTermKey(period)) return '';
   const names = periodTerms(data.settings, period).map(t => periodLabel(String(t))).join('・');
   const fixed = periodMethod(data.settings, period) === 'scores' && viewStudents().some(s => ev(s).marks.includes('学期の手直しは反映なし'));
   return `<p class="note">${names} を対象に、${periodMethod(data.settings, period) === 'average' ? '学期の平均' : '得点をまとめて判定'}で出しています。変えるときは「基準の設定」で選びます。</p>${fixed ? `<div class="alert">学期で手直しした生徒がいます。${periodLabel(period)}は得点から計算していて、手直しは反映していません。要確認の一覧で確かめてください。</div>` : ''}`;

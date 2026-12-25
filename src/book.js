@@ -68,8 +68,7 @@ function restore(json, file = fileName, handle = handles.get(data.id)) {
   guard('前の状態に戻す操作', () => {
     next.id = data.id; data = next;
     fileName = file; if (handle) handles.set(data.id, handle); else handles.delete(data.id);
-    editId = null; importState = null; scoreImport = null; pasteLog = null; bads = [];
-    changed();
+    clearWork(); changed();
   });
 }
 
@@ -80,9 +79,9 @@ function loadEntry(entry, sync) {
   unsaved = !!entry.meta.unsaved; fileName = String(entry.meta.fileName || '');
   pasteLog = null; undo = null;
   if (sync) return;
-  bads = []; copied = null; imported = 0;
+  clearWork(); copied = null; imported = 0;
   classId = entry.meta.classId; period = String(entry.meta.period || '1');
-  lastSnapAt = 0; importState = null; scoreImport = null; editId = null; storageBroken = false;
+  lastSnapAt = 0; storageBroken = false;
   try { localStorage.setItem(LAST, id); sessionStorage.setItem(LAST, id); } catch (e) { /* 控えが使えない環境 */ }
   greet();
 }
@@ -94,9 +93,8 @@ function openBook(id) {
 }
 /* 別のデータに移る。今のデータは控えに残っている */
 function startData(next, keep) {
-  folds = {}; bads = []; copied = null; imported = 0;
+  clearWork(); folds = {}; copied = null; imported = 0; undo = null;
   data = next; classId = null; period = '1'; fileName = ''; unsaved = keep; kept = false; stamp = ''; lastSnapAt = 0; loads++;
-  pasteLog = null; undo = null; importState = null; scoreImport = null; editId = null;
   if (keep) writeBook();
   greet();
 }
@@ -116,7 +114,7 @@ function adopt(next, name, handle, saved, label) {
     const same = JSON.stringify(next) === JSON.stringify(hit.d);
     if (saved && dirty && !same && !confirm('このデータには、ファイルに保存していない変更があります。ファイルの内容に置きかえますか?(今の内容は控えに残ります)')) return false;
     if (entry && !openBook(hit.id)) return false;
-    if (!same) guard(label, () => { data = next; classId = null; period = '1'; pasteLog = null; bads = []; importState = null; scoreImport = null; editId = null; changed(); });
+    if (!same) guard(label, () => { data = next; classId = null; period = '1'; clearWork(); changed(); });
   }
   fileName = name; if (handle) handles.set(data.id, handle); else handles.delete(data.id);
   unsaved = !saved; autosave();

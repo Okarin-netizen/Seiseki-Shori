@@ -60,7 +60,7 @@ function nowState() {
   if (!data.classes.length || (tab === 'roster' && importState) || (tab === 'scores' && scoreImport)) return null;
   const bad = badCells()[0];
   if (bad && tab !== 'scores') return { bad: true, text: `まだ入っていない点があります: ${badTitle(bad)}に「${bad.text}」`, button: '<button class="next" data-act="badGo">打ち直す</button>' };
-  const checking = tab === 'check' || tab === 'result', isTerm = /^\d$/.test(period), name = periodLabel(period);
+  const checking = tab === 'check' || tab === 'result', isTerm = isTermKey(period), name = periodLabel(period);
   if (checking && noPoints() && !(tab === 'check' && checkList().length)) return null;
   const got = imported ? `${imported}人を取り込みました。` : '';
   if (!shownItems().length) {

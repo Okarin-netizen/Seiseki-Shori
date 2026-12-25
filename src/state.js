@@ -21,6 +21,10 @@ let bads = []; /* 打ち間違えて、まだ入っていない点 { id, item, t
 let folds = {}; /* 先生が自分で開け閉めした欄。画面を移ると初めの形に戻る */
 const gradeClass = g => (!g ? 'gN' : g[0] === 'A' ? 'gA' : g[0] === 'C' ? 'gC' : '');
 let storageBroken = false;
+/* 途中の作業をやめる(読み込み・取り込みの途中、直しかけの生徒、打ち間違えた点)。データが入れかわったときに使う */
+function clearWork() {
+  importState = null; scoreImport = null; pasteLog = null; editId = null; bads = [];
+}
 
 /* 表示の対象。classId が 'all'(学年が混ざったデータでは 'all2' など)なら全クラス(cls() は null) */
 const wholes = () => wholeViews(data.classes, data.grade);
@@ -45,25 +49,27 @@ const awayText = st => (st.moved ? '転出' : st.off ? '授業を受けていな
 const fullName = st => `${isAll() ? classOf(st).name + ' ' : ''}${noOf(st)} ${st.name}`;
 /* 授業を受けていない生徒だけの学級は、結果に出さない */
 const liveClasses = list => { const live = list.filter(c => !c.students.length || c.students.some(s => !s.off)); return live.length ? live : list; };
-const sortClasses = () => data.classes.sort((a, b) => a.name.localeCompare(b.name, 'ja', { numeric: true }));
+const sortClasses = () => data.classes.sort((a, b) => compareNames(a.name, b.name));
 const ev = s => evaluatePeriod(s, data.items, data.settings, period);
 const stateOf = s => periodState(s, period);
-const editState = s => s.periods[period] || (s.periods[period] = { hold: false, override: {}, reason: '', checked: '' });
+const editState = s => s.periods[period] || (s.periods[period] = newPeriodState());
 const periodLabel = key => (periodList(data.settings).find(p => p.key === key) || {}).label || '';
 const shownItems = () => data.items.filter(i => periodTerms(data.settings, period).includes(i.term));
 const columnsOfItems = () => data.settings.viewpoints.flatMap(v => shownItems().filter(i => i.vp === v.id).sort((a, b) => a.term - b.term));
-const findStudent = id => data.classes.flatMap(c => c.students).find(s => s.id === id);
+const findStudent = id => allStudents(data).find(s => s.id === id);
 const vpName = id => (data.settings.viewpoints.find(v => v.id === id) || {}).name || '';
 
 /* 押すと開く欄。描き直しても、先生が開け閉めしたままにする */
 const fold = (key, title, note, body, open = false) => `<details data-fold="${key}"${folds[key] ?? open ? ' open' : ''}><summary><b>${title}</b><span class="note">${note}</span></summary>${body}</details>`;
 
+const TOAST_MS = 5000;
 function toast(msg) {
   const t = $('#toast');
   t.textContent = msg; t.style.display = 'block';
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { t.style.display = 'none'; }, 5000);
+  toast.timer = setTimeout(() => { t.style.display = 'none'; }, TOAST_MS);
 }
+/* 選ぶ欄の1行。now は今選んでいる値 */
 const option = (v, t, now) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(t)}</option>`;
 
 const today = () => new Date().toLocaleDateString('sv');
@@ -71,5 +77,8 @@ const today = () => new Date().toLocaleDateString('sv');
 const fullPoints = vpId => shownItems().filter(i => i.vp === vpId).reduce((a, i) => a + i.max * i.weight, 0);
 
 const numberOr = (v, d) => (v === '' || !isFinite(Number(v)) ? d : Number(v));
+/* 「欠」「欠席」と打った点は「免」として扱う */
+const isAbsentWord = text => /^欠席?$/.test(text.trim());
+const ARROWS = { ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] }; /* 矢印キーで動く [行, 列] */
 const itemById = id => data.items.find(i => i.id === id);
 const hasScores = itemId => data.classes.some(c => c.students.some(s => s.scores[itemId] !== undefined));

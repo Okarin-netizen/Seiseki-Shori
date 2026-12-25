@@ -61,7 +61,7 @@ function studentInput(prefix, self) {
   const same = no && c && c.students.find(s => s !== self && s.no === no && !s.kr && !(self && self.kr));
   if (same && !confirm(`${cname}には番号 ${no}の生徒がいます(${same.name})。同じ番号のまま入れますか?`)) return null;
   const sid = $(`#${prefix}Sid`).value.normalize('NFKC').trim();
-  const other = sid && data.classes.flatMap(k => k.students).find(s => s !== self && s.sid === sid);
+  const other = sid && allStudents(data).find(s => s !== self && s.sid === sid);
   if (other) { toast(`学籍番号 ${sid} は ${other.name} が使っています。`); return null; }
   return { sid, no, name, cname };
 }
@@ -70,7 +70,7 @@ function buildRosterCsv() {
   const any = allStudents(data).some(s => s.kr || s.off);
   const rows = [['学籍番号', '組', '番号', '氏名', '転出', ...(any ? ['交流学級'] : [])]];
   for (const c of data.classes) for (const s of c.students) rows.push([s.sid, s.kr ? s.home : c.name, s.no, s.name, s.moved ? '転出' : '', ...(any ? [s.off ? '授業を受けていない' : s.kr ? c.name : ''] : [])]);
-  return '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+  return toCsv(rows);
 }
 
 /* ---------- 操作 ---------- */

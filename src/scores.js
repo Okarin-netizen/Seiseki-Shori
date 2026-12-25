@@ -7,7 +7,7 @@ function viewScores() {
   const s = data.settings, students = viewStudents().filter(x => !x.off);
   const vpOpts = sel => s.viewpoints.map(v => `<option value="${v.id}"${v.id === sel ? ' selected' : ''}>${esc(v.name)}</option>`).join('');
   const orphan = data.items.some(i => !s.viewpoints.some(v => v.id === i.vp));
-  const shown = shownItems(), isTerm = /^\d$/.test(period);
+  const shown = shownItems(), isTerm = isTermKey(period);
   const otherTerms = [1, 2, 3].filter(t => t <= s.terms && String(t) !== period && data.items.some(i => i.term === t));
   const termOpts = sel => periodList(s).slice(0, s.terms).map(p => `<option value="${p.key}"${Number(p.key) === sel ? ' selected' : ''}>${p.label}</option>`).join('');
   const itemRows = shown.map((i, n) => `<tr>${isTerm ? `<td class="acts"><button data-act="itemMove" data-id="${i.id}" data-d="-1" aria-label="上へ"${n ? '' : ' disabled'}>↑</button> <button data-act="itemMove" data-id="${i.id}" data-d="1" aria-label="下へ"${n < shown.length - 1 ? '' : ' disabled'}>↓</button></td>` : ''}<td><input data-act="itemName" data-id="${i.id}" value="${esc(i.name)}"></td><td><select data-act="itemTerm" data-id="${i.id}">${termOpts(i.term)}</select></td><td><select data-act="itemVp" data-id="${i.id}">${vpOpts(i.vp)}</select></td><td><input type="number" min="1" data-act="itemMax" data-id="${i.id}" value="${i.max}"></td><td><input type="number" min="0" step="0.5" data-act="itemWeight" data-id="${i.id}" value="${i.weight}"></td><td class="num">${i.weight > 0 ? Math.round(i.max * i.weight / fullPoints(i.vp) * 100) + '%' : '<span class="note">参考(数えない)</span>'}</td><td><button class="danger" data-act="itemDel" data-id="${i.id}">削除</button></td></tr>`).join('');

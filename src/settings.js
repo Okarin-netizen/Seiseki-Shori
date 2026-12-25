@@ -67,9 +67,8 @@ function missingSetup() {
 }
 /* 学年末・調査書で、まだ誰にも得点がない学期 */
 function emptyTerms(key = period) {
-  if (/^\d$/.test(key)) return [];
-  const all = data.classes.flatMap(c => c.students);
-  return periodTerms(data.settings, key).filter(t => !data.items.some(i => i.term === t && all.some(s => s.scores[i.id] !== undefined)));
+  if (isTermKey(key)) return [];
+  return periodTerms(data.settings, key).filter(t => !data.items.some(i => i.term === t && hasScores(i.id)));
 }
 function partialNote() {
   const t = emptyTerms();

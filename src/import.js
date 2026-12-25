@@ -20,19 +20,25 @@ function classesText(names) {
   if (names.length > 2 && n.every((x, i) => !i || x === n[i - 1] + 1)) return `${names[0]}〜${names[names.length - 1]}`;
   return names.length > 4 ? `${names.length}クラス` : names.join('・');
 }
-function viewImport() {
-  const st = importState, { rows } = st, width = Math.max(...rows.map(r => r.length));
-  const header = st.headerRow >= 0 ? rows[st.headerRow] : [], columns = [...Array(width).keys()];
-  const opts = (sel, none) => (none ? `<option value="-1">${none}</option>` : '') + columns.map(i => `<option value="${i}"${i === sel ? ' selected' : ''}>${i + 1}列目 ${esc(header[i] || '')}</option>`).join('');
-  const plan = importPlan(), total = plan.reduce((a, p) => a + p.list.length, 0), doubt = importDoubt();
-  const names = plan.map(p => p.name).sort((a, b) => a.localeCompare(b, 'ja', { numeric: true }));
+/* 見出しと、はじめの何人かを画面に出す */
+const PREVIEW_ROWS = 5;
+const importHeader = () => (importState.headerRow >= 0 ? importState.rows[importState.headerRow] : []);
+const importColumns = () => [...Array(Math.max(...importState.rows.map(r => r.length))).keys()];
+/* 読み取った列の見本。上の段に、アプリがどの列と読んだかを出す */
+function importPreview() {
+  const st = importState, header = importHeader(), columns = importColumns();
   const roles = [[st.grade, '学年'], [st.klass, '組'], [st.sid, '学籍番号'], [st.no, '出席番号'], [st.name, st.name2 >= 0 ? '姓' : '氏名'], [st.name2, '名'], [st.moved, '転出'], [st.exchange, '交流学級']];
   const roleOf = i => roles.filter(([n]) => n === i).map(x => x[1]).join('・');
-  const plain = plan.every(p => !p.target && !p.guests && !p.dup.length && !p.dupSid.length);
-  const summary = plain ? plan.map(p => `${esc(p.name)} ${p.list.length}人`).join('・') + (plan.length ? '。' : '')
-    : '';
-  const detail = plain ? '' : `<ul>${plan.map(p => `<li>${esc(p.name)}: ${p.list.length}人${p.guests ? `・うち交流 ${p.guests}人` : ''}${p.target ? `(引き継ぎ ${p.kept}人、追加 ${p.list.length - p.kept}人)` : '(新しいクラス)'}${p.dup.length ? ` <span class="tag">番号の重複: ${esc(p.dup.join(', '))}</span>` : ''}${p.dupSid.length ? ` <span class="tag">学籍番号の重複: ${esc(p.dupSid.join(', '))}</span>` : ''}</li>`).join('')}</ul>`;
-  const fix = fold('cols', '読み取り方が違うときは直す', '見出しの行、学年・組・番号・氏名の列、学籍番号', `<p class="cols"><label>見出しの行 <select data-act="impHeader"><option value="-1">なし</option>${rows.slice(0, 10).map((r, i) => `<option value="${i}"${i === st.headerRow ? ' selected' : ''}>${i + 1}行目 ${esc(r.filter(Boolean).slice(0, 3).join(' '))}</option>`).join('')}</select></label>
+  const roleRow = `<tr>${columns.map(i => `<td class="role${roleOf(i) ? '' : ' none'}">${roleOf(i) || '使わない'}</td>`).join('')}</tr>`;
+  const headRow = st.headerRow >= 0 ? `<tr>${columns.map(i => `<td class="head">${esc(header[i] || '')}</td>`).join('')}</tr>` : '';
+  const body = st.rows.slice(st.headerRow + 1, st.headerRow + 1 + PREVIEW_ROWS).map(r => `<tr>${columns.map(i => `<td>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('');
+  return `<div class="scroll" style="max-height:230px"><table id="impTable">${roleRow}${headRow}${body}</table></div>`;
+}
+/* 列の選び方を直す欄 */
+function importFix(open) {
+  const st = importState, header = importHeader(), columns = importColumns();
+  const opts = (sel, none) => (none ? `<option value="-1">${none}</option>` : '') + columns.map(i => option(i, `${i + 1}列目 ${header[i] || ''}`, sel)).join('');
+  return fold('cols', '読み取り方が違うときは直す', '見出しの行、学年・組・番号・氏名の列、学籍番号', `<p class="cols"><label>見出しの行 <select data-act="impHeader"><option value="-1">なし</option>${st.rows.slice(0, HEAD_ROWS).map((r, i) => option(i, `${i + 1}行目 ${r.filter(Boolean).slice(0, 3).join(' ')}`, st.headerRow)).join('')}</select></label>
  <label>学年の列 <select data-act="impGradeCol">${opts(st.grade, 'なし')}</select></label>
  <label>学籍番号の列 <select data-act="impSid">${opts(st.sid, 'なし(学年・組・番号から作る)')}</select></label>
  <label>番号(出席番号) <select data-act="impNo">${opts(st.no, st.sid >= 0 ? 'なし' : 'なし(上から 1、2、3 と付ける)')}</select></label>
@@ -40,33 +46,45 @@ function viewImport() {
  <label>氏名(姓) <select data-act="impName">${opts(st.name)}</select></label>
  <label>名が別の列なら <select data-act="impName2">${opts(st.name2, 'なし')}</select></label>
  <label>組の列 <select data-act="impClass">${opts(st.klass, 'なし')}</select></label>
- ${st.klass < 0 ? `<label>クラス名 <input data-act="impClassName" value="${esc(st.className)}" size="8"></label>` : ''}</p>`, !!(doubt.bad || doubt.note));
+ ${st.klass < 0 ? `<label>クラス名 <input data-act="impClassName" value="${esc(st.className)}" size="8"></label>` : ''}</p>`, open);
+}
+/* クラスごとの人数。引き継ぎや番号の重複がなければ1行で、あれば一覧で出す */
+function importCounts(plan) {
+  if (plan.every(p => !p.target && !p.guests && !p.dup.length && !p.dupSid.length)) return { line: plan.length ? plan.map(p => `${esc(p.name)} ${p.list.length}人`).join('・') + '。' : '', list: '' };
+  return { line: '', list: `<ul>${plan.map(p => `<li>${esc(p.name)}: ${p.list.length}人${p.guests ? `・うち交流 ${p.guests}人` : ''}${p.target ? `(引き継ぎ ${p.kept}人、追加 ${p.list.length - p.kept}人)` : '(新しいクラス)'}${p.dup.length ? ` <span class="tag">番号の重複: ${esc(p.dup.join(', '))}</span>` : ''}${p.dupSid.length ? ` <span class="tag">学籍番号の重複: ${esc(p.dupSid.join(', '))}</span>` : ''}</li>`).join('')}</ul>` };
+}
+function viewImport() {
+  const st = importState, plan = importPlan(), total = plan.reduce((a, p) => a + p.list.length, 0);
+  const doubt = importDoubt(), doubtful = !!(doubt.bad || doubt.note), fix = importFix(doubtful), counts = importCounts(plan);
+  const names = plan.map(p => p.name).sort(compareNames), subject = (st.subject || '').trim();
   const title = doubt.bad ? '名簿ではないかもしれません' : !total ? '名簿を読み取りました' : `名簿を読み取りました: ${importGrade() === '複数学年' ? '' : esc(importGrade()) + ' '}${esc(classesText(names))}、${total}人`;
-  const needSubject = data.isSample || !data.subject.trim();
+  const alert = doubt.bad ? `<div class="alert bad"><b>${doubt.bad}</b>下で読み取り方を直すか、「やめる」を押して別のファイルを選んでください。</div>` : doubt.note ? `<div class="alert">${doubt.note}</div>` : '';
+  const removed = plan.flatMap(p => p.removed.map(s => esc(p.name + ' ' + s.no + ' ' + s.name)));
+  const removedNote = removed.length ? `<div class="alert bad">次の生徒は新しい名簿にないため、得点・出欠・設定ごと消えます: ${removed.join('、')}<br><label><input type="checkbox" id="impOk"> 消えてよい</label></div>` : '';
+  const subjectBox = data.isSample || !data.subject.trim() ? `<p><label>教科 <input data-act="impSubject" class="${subject ? '' : 'need'}" value="${esc(st.subject || '')}" size="10" placeholder="例: 数学"></label>${subject ? '' : '<span class="needText">教科がまだ入っていません。保存するファイルの名前に使います。</span>'}</p>` : '';
   return `<section id="import"><h2>${title}</h2>
-${doubt.bad ? `<div class="alert bad"><b>${doubt.bad}</b>下で読み取り方を直すか、「やめる」を押して別のファイルを選んでください。</div>` : doubt.note ? `<div class="alert">${doubt.note}</div>` : ''}${gradePicker()}
-<p class="note">${summary}はじめの5人を出しています。青い見出しが、アプリの読み取り方です。</p>
-<div class="scroll" style="max-height:230px"><table id="impTable"><tr>${columns.map(i => `<td class="role${roleOf(i) ? '' : ' none'}">${roleOf(i) || '使わない'}</td>`).join('')}</tr>${st.headerRow >= 0 ? `<tr>${columns.map(i => `<td class="head">${esc(header[i] || '')}</td>`).join('')}</tr>` : ''}${rows.slice(st.headerRow + 1, st.headerRow + 6).map(r => `<tr>${columns.map(i => `<td>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('')}</table></div>
-${doubt.bad || doubt.note ? fix : ''}${supportPicker()}${detail}
-${wrongGrade()}${plan.some(p => p.removed.length) ? `<div class="alert bad">次の生徒は新しい名簿にないため、得点・出欠・設定ごと消えます: ${plan.flatMap(p => p.removed.map(s => esc(p.name + ' ' + s.no + ' ' + s.name))).join('、')}<br><label><input type="checkbox" id="impOk"> 消えてよい</label></div>` : ''}
-${needSubject ? `<p><label>教科 <input data-act="impSubject" class="${(st.subject || '').trim() ? '' : 'need'}" value="${esc(st.subject || '')}" size="10" placeholder="例: 数学"></label>${(st.subject || '').trim() ? '' : '<span class="needText">教科がまだ入っていません。保存するファイルの名前に使います。</span>'}</p>` : ''}
+${alert}${gradePicker()}
+<p class="note">${counts.line}はじめの5人を出しています。青い見出しが、アプリの読み取り方です。</p>
+${importPreview()}
+${doubtful ? fix : ''}${supportPicker()}${counts.list}
+${wrongGrade()}${removedNote}
+${subjectBox}
 <p class="runbar"><button${doubt.bad ? '' : ' class="primary"'} data-act="impRun">${total ? `この${total}人を取り込む` : '取り込む'}</button> <button data-act="impCancel">やめる</button></p>
-${doubt.bad || doubt.note ? '' : fix}</section>`;
+${doubtful ? '' : fix}</section>`;
 }
 /* 取り込む名簿にある、特別支援学級の生徒。lost は学年が分からない行。known は前に取り込んだ生徒で、今の学級のままにする */
 function supportRows(everyRow, pick, multi) {
   const flagged = data.isSample ? [] : data.classes.filter(c => c.special).map(c => c.name);
-  const plain = v => String(v).normalize('NFKC').replace(/\s/g, '');
   const rows = [];
   for (const x of everyRow) {
     const cname = classLabel(x.cls, multi), g = rowGrade(x.cls), lost = pick !== 'all' && !g;
     if (!pick || (g && pick !== 'all' && g !== pick) || !(lost || isSupportName(cname) || flagged.includes(cname))) continue;
-    const known = !data.isSample && data.classes.some(c => c.students.some(s => (s.home || c.name) === cname && plain(s.name) === plain(x.name)));
+    const known = !data.isSample && data.classes.some(c => c.students.some(s => (s.home || c.name) === cname && plainText(s.name) === plainText(x.name)));
     rows.push({ x, cname, lost, known });
   }
   const skip = new Set(rows.map(r => r.x));
   const names = everyRow.filter(x => !skip.has(x) && (pick === 'all' || rowGrade(x.cls) === pick)).map(x => classLabel(x.cls, multi)).filter(Boolean);
-  const places = [...new Set([...names, ...(data.isSample ? [] : plainClasses().map(c => c.name))])].sort((a, b) => a.localeCompare(b, 'ja', { numeric: true }));
+  const places = [...new Set([...names, ...(data.isSample ? [] : plainClasses().map(c => c.name))])].sort(compareNames);
   for (const r of rows) {
     const v = cellAt(r.x.r, importState.exchange), k = splitClass('', v), to = classLabel(k, multi);
     const preset = /受けていない|入れない/.test(v) ? 'off' : v && places.includes(to) && !(k.g && pick !== 'all' && k.g !== pick) ? 'to:' + to : r.lost ? '' : 'own';
@@ -117,7 +135,7 @@ function wrongGrade() {
 function guessColumns(st) {
   const head = st.headerRow >= 0 ? st.rows[st.headerRow].map(x => x.replace(/\s/g, '')) : [];
   const find = (re, d) => { const i = head.findIndex(x => re.test(x)); return i < 0 ? d : i; };
-  st.sid = find(/^(学籍番号|生徒番号)$/, -1);
+  st.sid = find(HEAD_SID, -1);
   const nameHead = /氏名|名前|生徒名$|^姓$/;
   st.no = find(/出席番号/, head.findIndex((x, i) => i !== st.sid && /番号/.test(x)));
   if (st.no < 0) st.no = find(/^(No\.?|№|番)$/i, -1);
@@ -125,7 +143,7 @@ function guessColumns(st) {
   if (st.no < 0 && st.sid < 0 && st.rows.some(r => r.length > 1) && !head.some(x => nameHead.test(x))) st.no = 0;
   st.name = find(nameHead, Math.min(1, st.rows[0].length - 1));
   st.name2 = find(/^名$/, -1);
-  st.klass = find(/^(組|クラス|学級|学級名|クラス名|所属学級|在籍学級)$/, -1);
+  st.klass = find(HEAD_CLASS, -1);
   st.grade = find(/^(学年|年)$/, -1);
   st.moved = find(/^(転出|転出日|転出した日)$/, -1);
   st.exchange = find(/^(交流学級|交流学級名|交流クラス|交流先|交流|運用学級|運用学級名|運用組|運用クラス)$/, -1);
@@ -134,7 +152,7 @@ function guessColumns(st) {
 function startImport(text) { startRows(parseTable(text)); }
 function startRows(rows) {
   if (!rows.length) return toast('読み取れる行がありません。');
-  const alone = rows.some(r => r.length > 1) ? -1 : rows.slice(0, 10).findIndex(r => /^(氏名|名前|生徒名)$/.test(r[0].replace(/\s/g, '')));
+  const alone = rows.some(r => r.length > 1) ? -1 : rows.slice(0, HEAD_ROWS).findIndex(r => /^(氏名|名前|生徒名)$/.test(r[0].replace(/\s/g, '')));
   folds = {};
   importState = { rows, headerRow: Math.max(alone, findHeaderRow(rows)), className: cls() && !data.isSample ? cls().name : '1組', gradeInput: data.isSample ? '' : (data.grade.match(/^\d/) || [''])[0] };
   guessColumns(importState);
@@ -176,49 +194,72 @@ function importRows() {
   const body = everyRow.filter(x => { const r = of.get(x); return r ? r.known || r.choice : pick === 'all' || (pick && rowGrade(x.cls) === pick); });
   return { everyRow, body, multi, support, of };
 }
-function importPlan() {
-  const st = importState, get = cellAt, { everyRow, body, multi, of } = importRows();
+/* 名簿を取り込む先のクラス。見本データは入れかえるので、引き継ぐクラスはない */
+const importTarget = name => (data.isSample ? null : data.classes.find(c => c.name === name) || null);
+/* 前に別の組へ移した生徒を、もとの所属の組と氏名で探す */
+function movedStudent(home, name) {
+  if (data.isSample) return null;
+  for (const c of data.classes) { const s = c.students.find(x => x.home === home && plainText(x.name) === plainText(name)); if (s) return { c, s }; }
+  return null;
+}
+/* 行ごとに、番号と学籍番号を決めて組に分ける。moves は、所属と違う組で成績を付ける生徒 */
+function groupImport({ body, multi, of }) {
+  const st = importState, groups = new Map(), moves = [], numbers = {};
   /* 学年の欄がないときは、画面で入れた学年を使う */
   const gradeOf = x => x.cls.g || (st.gradeInput || '');
   const wide = new Set(body.filter(x => Number(x.cls.k) >= 10).map(gradeOf));
-  const groups = new Map(), moves = [], numbers = {};
-  const plain = v => String(v).normalize('NFKC').replace(/\s/g, '');
-  const group = name => { if (!groups.has(name)) groups.set(name, []); return groups.get(name); };
   for (const x of body) {
     const cname = classLabel(x.cls, multi) || (st.klass >= 0 ? '(組なし)' : '1組');
-    const item = { no: get(x.r, st.no).normalize('NFKC'), name: x.name };
-    const given = get(x.r, st.sid).normalize('NFKC');
+    const item = { no: cellAt(x.r, st.no).normalize('NFKC'), name: x.name };
+    const given = cellAt(x.r, st.sid).normalize('NFKC');
     if (st.no < 0) item.no = st.sid < 0 ? String(numbers[cname] = (numbers[cname] || 0) + 1) : noFromSid(given, gradeOf(x), x.cls.k);
     const sid = given || makeSid(gradeOf(x), x.cls.k, item.no, wide.has(gradeOf(x)));
     if (sid) item.sid = sid;
-    if (st.moved >= 0) item.moved = !!get(x.r, st.moved);
+    if (st.moved >= 0) item.moved = !!cellAt(x.r, st.moved);
     /* 前に別の組へ移した生徒は、移した先のままにする(番号も直した番号のまま) */
-    const c = data.isSample ? null : data.classes.find(k => k.students.some(s => s.home === cname && plain(s.name) === plain(x.name)));
-    if (c) {
-      const s = c.students.find(s => s.home === cname && plain(s.name) === plain(x.name));
+    const moved = movedStudent(cname, x.name);
+    if (moved) {
+      const { c, s } = moved;
       moves.push({ to: c.name, item: { ...item, no: s.no, kr: s.kr, home: cname, ...(s.sid ? { sid: s.sid } : {}) } });
       continue;
     }
     const pick = of.has(x) && !of.get(x).known ? of.get(x).choice : '';
     if (pick.startsWith('to:')) moves.push({ to: pick.slice(3), item: { ...item, kr: true, home: cname } });
-    else group(cname).push(pick === 'off' ? { ...item, off: true } : item);
+    else groupOf(groups, cname).push(pick === 'off' ? { ...item, off: true } : item);
   }
+  return { groups, moves };
+}
+function groupOf(groups, name) {
+  if (!groups.has(name)) groups.set(name, []);
+  return groups.get(name);
+}
+/* 名簿に行がない生徒のうち、消してはいけない生徒を足し、moves の生徒を行き先の組へ入れる */
+function placeGuests(groups, moves, inFile) {
   const keep = s => ({ no: s.no, name: s.name, kr: s.kr, ...(s.home ? { home: s.home } : {}) });
-  const same = (s, m) => s.home === m.item.home && plain(s.name) === plain(m.item.name);
-  const now = name => (data.isSample ? null : data.classes.find(c => c.name === name));
+  const same = (s, x) => s.home === x.home && plainText(s.name) === plainText(x.name);
   /* 名簿に行がない学級へ交流の生徒だけを入れるときは、今いる生徒を残す */
-  for (const to of new Set(moves.map(m => m.to))) if (!groups.has(to) && now(to)) group(to).push(...now(to).students.filter(s => !moves.some(m => same(s, m))).map(keep));
+  for (const to of new Set(moves.map(m => m.to))) {
+    const target = importTarget(to);
+    if (target && !groups.has(to)) groupOf(groups, to).push(...target.students.filter(s => !moves.some(m => same(s, m.item))).map(keep));
+  }
   /* 特別支援学級が入っていない名簿を読んだときは、交流の生徒を消さない */
-  const inFile = new Set(everyRow.map(x => classLabel(x.cls, multi)));
-  for (const [name, list] of groups) if (now(name)) for (const s of now(name).students) if (s.kr && !inFile.has(s.home) && !list.some(x => x.kr && x.home === s.home && plain(x.name) === plain(s.name))) place(list, keep(s));
-  for (const m of moves) place(group(m.to), m.item);
+  for (const [name, list] of groups) {
+    const target = importTarget(name);
+    if (target) for (const s of target.students) if (s.kr && !inFile.has(s.home) && !list.some(x => x.kr && same(s, x))) place(list, keep(s));
+  }
+  for (const m of moves) place(groupOf(groups, m.to), m.item);
+}
+const repeated = list => uniq(list.filter((x, i) => x && list.indexOf(x) !== i));
+/* 取り込むと、クラスごとに何が起きるか */
+function importPlan() {
+  const rows = importRows(), { groups, moves } = groupImport(rows);
+  placeGuests(groups, moves, new Set(rows.everyRow.map(x => classLabel(x.cls, rows.multi))));
   return [...groups].map(([name, list]) => {
-    const target = data.isSample ? null : data.classes.find(c => c.name === name) || null;
-    const m = matchRoster(target ? target.students : [], list);
-    const nos = list.filter(x => !x.kr).map(x => x.no);
-    const sids = list.map(x => x.sid).filter(Boolean);
-    const dupSid = [...new Set(sids.filter((n, i) => sids.indexOf(n) !== i))];
-    return { name, list, target, guests: list.filter(x => x.kr).length, match: m, removed: m.removed, kept: m.rows.filter(x => x.old).length, dupSid, dup: [...new Set(nos.filter((n, i) => n && nos.indexOf(n) !== i))] };
+    const target = importTarget(name), match = matchRoster(target ? target.students : [], list);
+    return {
+      name, list, target, match, guests: list.filter(x => x.kr).length, removed: match.removed, kept: match.rows.filter(x => x.old).length,
+      dupSid: repeated(list.map(x => x.sid)), dup: repeated(list.filter(x => !x.kr).map(x => x.no))
+    };
   });
 }
 function runImport() {

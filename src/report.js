@@ -41,7 +41,7 @@ ${viewTrial(everyone, dist)}
 <section><h2>${periodLabel(period)}の項目ごとの平均点</h2>
 ${items.length ? `<p class="note">点が入っている生徒だけの平均です(「免」・空欄・転出・授業を受けていない生徒は除く)。小数第2位から下は切り捨てです。</p>
 <div class="scroll"><table data-means><tr><th>観点</th><th>項目</th><th>満点</th>${groups.map(g => `<th>${esc(g.name)}</th>`).join('')}</tr>
-${items.map(i => `<tr><td>${esc(vpShort(s.viewpoints, i.vp))}</td><td>${/^\d$/.test(period) ? '' : `<span class="note">${periodLabel(String(i.term))}</span> `}${esc(i.name)}${i.weight > 0 ? '' : ' <span class="note">(参考)</span>'}</td><td class="num">${i.max}</td>${groups.map(g => mean(g, i)).join('')}</tr>`).join('')}</table></div>` : '<p>この期間の評価項目がありません。</p>'}</section>`;
+${items.map(i => `<tr><td>${esc(vpShort(s.viewpoints, i.vp))}</td><td>${isTermKey(period) ? '' : `<span class="note">${periodLabel(String(i.term))}</span> `}${esc(i.name)}${i.weight > 0 ? '' : ' <span class="note">(参考)</span>'}</td><td class="num">${i.max}</td>${groups.map(g => mean(g, i)).join('')}</tr>`).join('')}</table></div>` : '<p>この期間の評価項目がありません。</p>'}</section>`;
 }
 function viewTrial(everyone, dist) {
   const s = data.settings, t = trialNow(), next = trialSettings(), g = GRADES[s.scale], byRate = s.basis === 'rate';
@@ -82,7 +82,7 @@ ${fixes.length ? `<div class="part"><h3>手で直した所</h3><p>${fixes.map(x 
 }
 const verdict = x => `<b>${x.grade || '—'}</b>${x.override ? `(手で直した。自動では ${x.auto || '空欄'})` : ''}`;
 function scorePart(st, v, r) {
-  const x = r.vp[v.id], q = x.stats, s = data.settings, isTerm = /^\d$/.test(period);
+  const x = r.vp[v.id], q = x.stats, s = data.settings, isTerm = isTermKey(period);
   const rows = columnsOfItems().filter(i => i.vp === v.id).map(i => {
     const p = st.scores[i.id], has = typeof p === 'number', used = has && i.weight > 0;
     return `<tr>${isTerm ? '' : `<td>${periodLabel(String(i.term))}</td>`}<td>${esc(i.name)}</td><td class="num">${p === '免' ? '免' : has ? p : '未入力'}</td><td class="num">${i.max}</td><td class="num">${i.weight > 0 ? i.weight : '参考'}</td><td class="num">${used ? `${tidy(p * i.weight)} / ${tidy(i.max * i.weight)}` : '—'}</td><td class="num">${has ? rateText(p / i.max * 100) + '%' : '—'}</td></tr>`;

@@ -5,7 +5,7 @@ const OFF_LABEL = '授業を受けていない(成績を付けない)';
 function viewSupport() {
   const list = data.classes.flatMap(c => c.students.filter(s => s.kr || s.off || isSupport(c)).map(s => ({ s, c })));
   if (!list.length) return '';
-  list.sort((a, b) => homeOf(a.s).localeCompare(homeOf(b.s), 'ja', { numeric: true }) || Number(a.s.no) - Number(b.s.no));
+  list.sort((a, b) => compareNames(homeOf(a.s), homeOf(b.s)) || Number(a.s.no) - Number(b.s.no));
   return `<section id="support"><h2>特別支援学級の生徒の交流学級(${list.length}人)</h2>
 <p class="note">交流学級を選ぶと、その学級の最後に「交流」と付けて並び、一緒に得点と成績を付けられます。授業を受けていない生徒は、得点の表・要確認・人数・校務に貼る表から外れます。入れた得点は、選び直しても消えません。</p>
 <div class="scroll" style="max-height:50vh"><table><tr><th>所属</th><th>番号</th><th>氏名</th><th>成績を付ける学級</th></tr>
