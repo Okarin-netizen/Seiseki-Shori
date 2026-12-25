@@ -22,13 +22,13 @@ function countCells(st) {
 const attendName = (st, l, mark) => `${st.name} ${lessonText(l)} ${ATTEND[mark] || '参加'}`;
 
 function viewAttend() {
-  if (!data.classes.length) return '<section>先に「2 名簿」で名簿を読み込んでください。</section>';
+  if (!data.classes.length) return noRoster();
   const c = cls(), isTerm = /^\d$/.test(period), students = viewStudents().filter(s => !s.off);
   const title = `${esc(viewName())}の出欠(${periodLabel(period)})`;
   const who = st => `<td class="who">${esc(fullName(st))}${st.moved ? ' <span class="tag skip">転出</span>' : ''}</td>`;
   const body = (cols, cells) => `<div class="scroll tall" style="margin-top:8px"><table id="grid" class="attend"><thead><tr><th class="who">${isAll() ? '組 ' : ''}番号 氏名</th>${COUNT_HEAD}${cols}</tr></thead>
 ${students.map((st, r) => `<tr data-row="${st.id}">${who(st)}${countCells(st)}${cells(st, r)}</tr>`).join('')}</table></div>`;
-  /* 学年全体や、学年・調査書では、回数だけを見せる */
+  /* 全クラスや、学年末・調査書では、回数だけを見せる */
   if (!c || !isTerm) return `<section><h2>${title}</h2>
 <p class="note">回数の一覧です。出欠を入れるときは、上の「クラス」で学級を、「期間」で学期を選んでください。</p>
 ${hasLessons(viewClasses()) ? body('', () => '') : '<p>授業の日がまだありません。</p>'}</section>`;

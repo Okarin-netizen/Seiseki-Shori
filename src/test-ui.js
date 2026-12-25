@@ -21,9 +21,7 @@ const openFold = require('./test-open.js');
   await page.click('[data-act=impRun]');
   assert.strictEqual(await page.locator('[data-act=flagSel][data-key=skip]').count(), 3);
   await page.click('[data-tab=scores]');
-  for (let i = 0; i < 3; i++) await page.click('[data-act=itemAdd]');
-  const vps = await page.locator('[data-act=itemVp]').first().locator('option').evaluateAll(o => o.map(x => x.value));
-  for (let i = 1; i < 3; i++) { await page.locator('[data-act=itemVp]').nth(i).selectOption(vps[i]); await page.waitForTimeout(50); }
+  await page.fill('#testName', 'テスト'); for (const v of ['v1', 'v2', 'v3']) await page.fill(`#testMax-${v}`, '100'); await page.click('[data-act=testAdd]');
   // 表の貼り付け
   await page.locator('input.score').first().evaluate(el => {
     const dt = new DataTransfer(); dt.setData('text', '90\t60\t30\n80\t免\t101\n0\t０\t\n');
@@ -104,7 +102,7 @@ const openFold = require('./test-open.js');
   await page.click('[data-tab=check]', { delay: 200 }); await page.waitForTimeout(100);
   assert((await page.textContent('#main')).includes('の要確認'));
   await page.screenshot({ path: path.join(tmp, 'check.png') });
-  // 学年全体
+  // 全クラス
   await page.click('[data-tab=roster]'); await openFold(page, 'read'); await page.click('[data-act=sample]'); await page.waitForTimeout(100);
   await page.selectOption('#classSel', 'all');
   await page.click('[data-tab=scores]');
@@ -113,7 +111,7 @@ const openFold = require('./test-open.js');
   await page.locator('#grid tr[data-row]').nth(13).locator('input.score').first().press('Tab');
   await page.screenshot({ path: path.join(tmp, 'all-scores.png') });
   await page.click('[data-tab=check]');
-  assert((await page.textContent('#main')).includes('学年全体の要確認'));
+  assert((await page.textContent('#main')).includes('全クラスの要確認'));
   await page.click('[data-tab=result]');
   assert.strictEqual(await page.locator('[data-act=copyAll]').count(), 2);
   await page.locator('[data-act=copyAll]').nth(1).click(); await page.waitForTimeout(200);
@@ -123,7 +121,7 @@ const openFold = require('./test-open.js');
   await page.click('[data-tab=data]'); await page.click('[data-act=wipe]'); await page.waitForTimeout(100);
   await openFold(page, 'read'); await page.fill('#paste', '組\t番号\t氏名\n２\t1\t見本 二\n1\t1\t見本 一\n10\t1\t見本 十');
   await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]'); await page.waitForTimeout(100);
-  assert.deepStrictEqual(await page.locator('#classSel option').allTextContents(), ['学年全体', '1組', '2組', '10組']);
+  assert.deepStrictEqual(await page.locator('#classSel option').allTextContents(), ['全クラス', '1組', '2組', '10組']);
   assert.strictEqual(await page.locator('#classSel').inputValue(), 'all');
   assert.strictEqual(await page.locator('[data-act=memo]').count(), 3);
   // 期間の切り替え、ver 0.3 の保存ファイル、上書き保存
@@ -182,7 +180,7 @@ const openFold = require('./test-open.js');
   await openFold(page, 'read'); await page.fill('#paste', '2年 生徒名簿\n学年\t組\t出席番号\t氏名\n2\t1\t1\t見本 一');
   await page.click('[data-act=pasteRead]');
   assert.deepStrictEqual(await page.locator('[data-act=impNo], [data-act=impName], [data-act=impClass]').evaluateAll(e => e.map(x => x.value)), ['2', '3', '1']);
-  assert((await page.textContent('#main')).includes('1組: 1人'));
+  assert((await page.textContent('#main')).includes('1組、1人'));
   await page.click('[data-act=impCancel]');
   let said = ''; page.once('dialog', d => { said = d.message(); });
   fs.writeFileSync(path.join(tmp, 'a.xlsx'), 'PK\u0003\u0004xxxx');
@@ -214,7 +212,7 @@ const openFold = require('./test-open.js');
   assert(Number(await page.locator('#tabs .badge').textContent()) > 0);
   await page.evaluate(() => { document.querySelector('#items').open = true; }); await page.waitForTimeout(100);
   const n = await page.locator('[data-act=itemName]').count();
-  await page.click('[data-act=itemAdd]'); await page.waitForTimeout(100);
+  await page.fill('#testName', 'ノート2'); await page.fill('#testMax-v3', '10'); await page.click('[data-act=testAdd]'); await page.waitForTimeout(100);
   assert(await page.locator('#items').evaluate(e => e.open));
   assert.strictEqual(await page.locator('[data-act=itemName]').count(), n + 1);
   await page.locator('#grid').scrollIntoViewIfNeeded();
@@ -237,7 +235,7 @@ const openFold = require('./test-open.js');
   let got = page.waitForEvent('download'); await page.click('[data-act=template]');
   const tpl = path.join(tmp, 'tpl.xlsx'); await (await got).saveAs(tpl);
   await page.setInputFiles('#rosterFile', tpl); await page.waitForTimeout(300);
-  assert((await page.textContent('#main')).includes('取り込む列を選ぶ'));
+  assert((await page.textContent('#main')).includes('氏名が入っている行がありません'));
   const filled = await page.evaluate(async () => {
     const cell = (v, i, n) => `<c r="${'ABCD'[i]}${n}" t="inlineStr"><is><t>${v}</t></is></c>`;
     const rows = [['学年', '組', '番号', '氏名'], ['2', '1', '1', '見本 一郎'], ['2', '1', '3', '見本 三郎'], ['2', '2', '1', '見本 四郎'], ['特別支援', '知的', '1', '見本 五郎']];
@@ -264,6 +262,7 @@ const openFold = require('./test-open.js');
   assert.strictEqual((await classes()).length, 2);
   await page.selectOption('#classSel', { label: '1組' });
   await page.locator('[data-act=flagSel][data-key=moved]').nth(1).check(); await page.waitForTimeout(100);
+  await page.evaluate(() => { data.items.push({ id: 'z', name: '小テスト', vp: 'v1', max: 10, weight: 1, term: 1 }); data.classes[0].students[0].scores.z = 5; changed(); });
   await page.click('[data-tab=result]');
   assert((await page.locator('#main section[data-class]').textContent()).includes('(転出)'));
   await page.click('[data-tab=roster]');
@@ -296,7 +295,7 @@ const openFold = require('./test-open.js');
   await page.screenshot({ path: path.join(tmp, 'pick.png') }); console.log('学年を選ぶ画面の写真:', path.join(tmp, 'pick.png'));
   await page.click('[data-act=impRun]');
   assert.deepStrictEqual(await classes(), [['1組', ['1見本 二年']], ['2組', ['1見本 二年二']]]);
-  assert.strictEqual(await page.inputValue('#grade'), '2年'); assert.deepStrictEqual(await options(), ['学年全体', '1組', '2組']);
+  assert.strictEqual(await page.inputValue('#grade'), '2年'); assert.deepStrictEqual(await options(), ['全クラス', '1組', '2組']);
   assert.deepStrictEqual(await sids(), ['2101', '2201']);
   await readSchool(); assert.strictEqual(await page.inputValue('[data-act=impPick]'), '2'); // 開いているデータの学年が初めから選ばれる
   await page.click('[data-act=impCancel]');

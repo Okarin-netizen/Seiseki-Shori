@@ -17,6 +17,8 @@ function defaultSettings() {
     gradePoints: { 3: { A: 3, B: 2, C: 1 }, 5: { 'A○': 5, A: 4, B: 3, 'C○': 2, C: 1 } },
     /* 評定 5,4,3,2 の下限。count はこの範囲を決めたときの観点の数 */
     hyotei: { 3: { count: 3, cuts: [9, 8, 5, 4] }, 5: { count: 3, cuts: [14, 11, 7, 5] } },
+    /* 基準の数値を、先生が確かめたか。初めの値のままなら false */
+    cutsOk: false,
     near: 1,
     low: 50,
     terms: 3,
@@ -122,10 +124,10 @@ function evaluate(student, items, settings, period = '1') {
   return r;
 }
 
-/* 期間: '1' '2' '3'(学期)、'year'(学年)、'report'(調査書) */
+/* 期間: '1' '2' '3'(学期)、'year'(学年末)、'report'(調査書) */
 function periodList(settings) {
   const names = settings.terms === 2 ? ['前期', '後期'] : ['1学期', '2学期', '3学期'];
-  return [...names.map((label, i) => ({ key: String(i + 1), label })), { key: 'year', label: '学年' }, { key: 'report', label: '調査書' }];
+  return [...names.map((label, i) => ({ key: String(i + 1), label })), { key: 'year', label: '学年末' }, { key: 'report', label: '調査書' }];
 }
 function periodTerms(settings, period) {
   const all = Array.from({ length: settings.terms }, (_, i) => i + 1);
@@ -288,7 +290,7 @@ const gradeOfClass = name => (String(name).normalize('NFKC').match(/^(\d)\s*(?:�
 function wholeViews(classes, grade) {
   if (classes.length < 2) return [];
   const grades = [...new Set(classes.map(c => gradeOfClass(c.name)).filter(Boolean))].sort();
-  if (grades.length < 2) return [{ key: 'all', label: '学年全体', classes }];
+  if (grades.length < 2) return [{ key: 'all', label: '全クラス', classes }];
   const list = grades.map(g => ({ key: 'all' + g, label: `${g}年全体`, classes: classes.filter(c => gradeOfClass(c.name) === g) }));
   return grade === '複数学年' ? [{ key: 'all', label: '全学年', classes }, ...list] : list;
 }

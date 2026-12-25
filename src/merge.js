@@ -28,7 +28,7 @@ function planMerge(mine, files, { ok = {}, choice = {} } = {}) {
     if (d.isSample) { plan.rejected.push({ label, why: '架空の見本データです' }); continue; }
     if (bad.length) { plan.rejected.push({ label, why: `${bad.map(([k, n]) => `${n}(今のデータ: ${mine[k]}、ファイル: ${d[k]})`).join('、')}が違います` }); continue; }
     plan.used.push(label);
-    if (sortedJson(d.settings) !== sortedJson(mine.settings)) plan.settings.push(label);
+    if (sortedJson({ ...d.settings, cutsOk: 0 }) !== sortedJson({ ...mine.settings, cutsOk: 0 })) plan.settings.push(label);
     const people = d.classes.flatMap(c => c.students.map(st => ({ st, cname: c.name })));
 
     /* 観点は名前で合わせる */

@@ -50,7 +50,7 @@ const added = p.data.classes.find(c => c.name === '9組'); assert.deepStrictEqua
   await page.fill('#paste', lines.join('\n')); await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]');
   await page.evaluate(() => { data.classes[0].students[34].moved = true; changed(); });
 
-  // 学年全体では入力できず、クラスを選ぶよう知らせる
+  // 全クラスでは入力できず、クラスを選ぶよう知らせる
   await tab('attend'); assert((await text('#main')).includes('上の「クラス」で学級を')); assert.strictEqual(await page.locator('[data-act=lsAdd]').count(), 0);
   await page.selectOption('#classSel', { label: '1組' });
   const add = async (date, koma = '0') => { await page.fill('#lsDate', date); await page.selectOption('#lsKoma', koma); await page.click('[data-act=lsAdd]'); await page.waitForTimeout(50); };
@@ -106,7 +106,7 @@ const added = p.data.classes.find(c => c.name === '9組'); assert.deepStrictEqua
   assert.deepStrictEqual([csv[0].slice(at, at + 5), csv[1].slice(at, at + 5), csv[2].slice(at, at + 5)], [['授業の数', '参加', '欠席', '公欠', '出席停止'], ['3', '0', '1', '1', '1'], ['3', '2', '1', '0', '0']]);
   await page.selectOption('#periodSel', '2'); assert(!(await page.evaluate(() => buildCsv(false))).includes('授業の数')); // 授業の日がない学期には列を出さない
 
-  // 学年では回数だけ。学期制を変えるとき、3学期の授業があれば止める
+  // 学年末では回数だけ。学期制を変えるとき、3学期の授業があれば止める
   await tab('attend'); await page.selectOption('#periodSel', 'year'); assert.strictEqual(await page.locator('button.att').count(), 0); assert((await text('#grid')).includes('0 / 3'));
   await page.selectOption('#periodSel', '3'); await add('2027-01-12'); await tab('settings'); await page.click('[data-act=terms][value="2"]'); await page.waitForTimeout(100);
   assert.strictEqual(await page.evaluate(() => data.settings.terms), 3);

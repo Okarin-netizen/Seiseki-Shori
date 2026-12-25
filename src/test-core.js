@@ -91,7 +91,7 @@ assert.strictEqual(label('特別支援', '知的'), '特別支援知的');
 assert.strictEqual(label('第2学年', '1', true), '2年1組');
 const wholes = (names, grade = '') => C.wholeViews(names.map(name => ({ name })), grade).map(w => [w.key, w.label, w.classes.length]);
 assert.deepStrictEqual(wholes(['1組']), []);
-assert.deepStrictEqual(wholes(['1組', '2組', '特別支援知的']), [['all', '学年全体', 3]]);
+assert.deepStrictEqual(wholes(['1組', '2組', '特別支援知的']), [['all', '全クラス', 3]]);
 assert.deepStrictEqual(wholes(['1年1組', '2年1組', '2年2組', '特別支援知的']), [['all1', '1年全体', 1], ['all2', '2年全体', 2]]);
 assert.deepStrictEqual(wholes(['1年1組', '2年1組'], '複数学年').map(w => w[1]), ['全学年', '1年全体', '2年全体']);
 assert.strictEqual(C.decodeBytes(new Uint8Array([0xff, 0xfe, 0x6a, 0x75])), '番');
