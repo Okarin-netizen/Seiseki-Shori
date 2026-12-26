@@ -74,6 +74,11 @@ function scoreChanged(el) {
     if (el.isConnected && a !== el && (a === document.body || a.classList.contains('score'))) { el.focus(); el.select(); }
   });
 }
+document.addEventListener('input', e => {
+  if (!/^(ed|add)(Sid|No|Name|Class)$/.test(e.target.id)) return;
+  typed[e.target.id] = e.target.value;
+  if (e.target.id === 'addClass' && typed.addNo === undefined) $('#addNo').value = fieldText('add', 'No');
+});
 /* 描き直しても、Tab キーで移った先の欄を選んだままにする */
 function renderKeepingFocus() {
   const a = document.activeElement, key = a && a.dataset && a.dataset.act;

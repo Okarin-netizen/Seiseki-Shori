@@ -19,7 +19,7 @@ function viewSupport() {
 <div class="scroll" style="max-height:50vh"><table class="ledger"><tr><th>所属</th><th>番号</th><th>氏名</th><th>交流学級と授業</th></tr>
 ${list.map(s => `<tr><td>${esc(homeOf(s))}</td><td>${esc(s.no)}</td><td>${esc(s.name)}</td><td>${exchangeControls(s, 'all')}</td></tr>`).join('')}</table></div>`)}</section>`;
 }
-const homeOf = s => s.home || classOf(s).name;
+const homeOf = (s, c = classOf(s)) => s.home || c.name;
 /* value は 'own'(特別支援学級のまま)か、交流学級の id。授業を受けているかと得点は変えない */
 function setExchange(s, value) {
   const from = classOf(s), home = homeOf(s), to = data.classes.find(c => c.id === value);
