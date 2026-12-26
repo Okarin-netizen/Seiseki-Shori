@@ -20,7 +20,7 @@ ${fold('about', 'くわしい説明', '自動保存・ファイル・控え・�
 <tr><th>ファイルに保存</th><td>パソコンや USB などに残します。別のPCでは「ファイルを開く」で読み込みます。同じファイルに上書きし、分けて残すときは「別名で保存」を使います。</td></tr>
 <tr><th>控え</th><td>間違えたときに前の状態へ戻すためのものです。変更している間は約10分ごとに、大きな操作では直前に、自動で残ります。残るのは新しい20回分と、それより前は1日1回分(10日分)までです。容量が足りないときは、古い控えから消えます。</td></tr>
 <tr><th>パスワード</th><td>「ファイルに保存」を初めて押したときに、付けるか付けないかを選びます。2回目からは同じ選び方で上書きします。変えるときや外すときは「別名で保存」を押してください。前に保存したファイルは、前のパスワードのまま残ります。ページを開き直したあとは、もう一度聞きます。守られるのは保存したファイルだけで、このブラウザに残る控え、CSV、印刷したものは守られません。ブラウザに「パスワードを保存しますか」と出たら、共用のPCでは保存しないでください。</td></tr>
-<tr><th>データの切り替え</th><td>1つのデータに、1つの年度・学年・教科の全クラスが入ります。年度・学年・教科は、画面のいちばん上で直せます。下の「開く」で切り替えても、今のデータは一覧に残ります。</td></tr></table>`)}</section>
+<tr><th>データの切り替え</th><td>1つのデータに、1つの年度・学年・教科の全クラスが入ります。年度・学年・教科は、画面のいちばん上の「直す」で変えられます。下の「開く」で切り替えても、今のデータは一覧に残ります。</td></tr></table>`)}</section>
 <section><h2>年度・学年ごとのデータ</h2>
 ${books.length ? `<div class="scroll"><table><tr><th>データ</th><th>生徒</th><th>得点</th><th>最後の変更</th><th>ファイル</th><th></th></tr>
 ${books.map(b => `<tr${b.id === data.id ? ' class="now"' : ''}><td><b>${esc(b.meta.title || '名前なし')}</b>${b.meta.sample ? ' <span class="tag">見本</span>' : ''}</td>${count(b.meta)}<td>${timeText(b.meta.at)}</td><td>${b.meta.unsaved ? '未保存の変更あり' : b.meta.fileName ? '保存済み' : '—'}</td><td class="acts">${b.id === data.id ? '開いています' : `<button data-act="bookOpen" data-id="${esc(b.id)}">開く</button>`} <button class="danger" data-act="bookDel" data-id="${esc(b.id)}">消す</button></td></tr>`).join('')}</table></div>` : '<p>まだデータがありません。</p>'}
@@ -42,7 +42,7 @@ const dataClicks = {
   bookNew: () => {
     const d = emptyData();
     if (!data.isSample) { d.settings = deepCopy(data.settings); d.settings.pointCuts = {}; d.year = data.year || d.year; d.subject = data.subject; }
-    startData(d, true); tab = 'roster';
+    startData(d, true); tab = 'roster'; openTitle('grade');
     toast('新しいデータを作りました。上の「学年」を選び、名簿を読み込んでください。');
   },
   newYear: () => {
@@ -52,7 +52,7 @@ const dataClicks = {
     d.items = []; d.settings.pointCuts = {};
     for (const c of d.classes) delete c.lessons;
     for (const c of d.classes) c.students = c.students.filter(s => !s.moved).map(s => Object.assign(newStudent(s.no, s.name), { sid: s.sid, skip: s.skip, off: s.off, kr: s.kr }, s.home ? { home: s.home } : {}));
-    startData(d, true); tab = 'roster';
+    startData(d, true); tab = 'roster'; openTitle('grade');
     toast('新しい年度のデータを作りました。上の「年度」と「学年」を確かめてください。');
   },
   bookDel: el => {

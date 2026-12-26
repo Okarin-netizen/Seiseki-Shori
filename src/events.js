@@ -101,8 +101,17 @@ document.addEventListener('keydown', e => {
   if (el.classList.contains('att')) return attendKey(e);
   if (e.isComposing) return;
   if (e.key === 'Enter' && /^test(Name|Max-)/.test(el.id)) { e.preventDefault(); $('[data-act=testAdd]').click(); return; }
+  if (el.tagName === 'INPUT' && el.closest('#titleForm')) titleKey(e, el);
   if (el.classList.contains('score')) scoreKey(e, el);
 });
+/* 年度・教科の欄。Enter で決めて閉じ、Escape は打ちかけの字を捨てて閉じる */
+function titleKey(e, el) {
+  if (e.key === 'Escape') { el.value = data[el.id]; closeTitle(); }
+  if (e.key !== 'Enter') return;
+  const typed = el.value.trim();
+  e.preventDefault(); el.blur(); /* ここで change が起き、使える値なら data に入る */
+  if (typed === data[el.id].trim()) closeTitle(); else el.focus();
+}
 function scoreKey(e, el) {
   const { id, item } = el.dataset, isWrong = () => !!badOf({ id }, item);
   if (e.key === 'Escape') { dropBad(id, item); refreshRow(findStudent(id)); refreshNotes(); el.select(); return; }

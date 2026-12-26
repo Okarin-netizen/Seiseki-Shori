@@ -307,7 +307,7 @@ const openFold = require('./test-open.js');
     classes: [['c1', '1年1組', 's1', '見本 一年'], ['c2', '2年1組', 's2', '見本 二年'], ['c3', '2年2組', 's3', '見本 二年二'], ['c4', '3年1組', 's4', '見本 三年']].map(([id, name, s, n]) => ({ id, name, students: [st(s, n)] })) }));
   await page.setInputFiles('#fileOpen', path.join(tmp, 'school.json')); await page.waitForTimeout(200);
   assert.deepStrictEqual((await options()).slice(0, 3), ['1年全体', '2年全体', '3年全体']);
-  await page.selectOption('#classSel', 'all1'); await page.selectOption('#grade', '2年'); // 上の「学年」に合わせて切り替わる
+  await page.selectOption('#classSel', 'all1'); await page.click('[data-act=titleEdit]'); await page.selectOption('#grade', '2年'); // 上の「学年」に合わせて切り替わる
   assert.strictEqual(await page.inputValue('#classSel'), 'all2');
   const only2 = async where => { const t = await page.textContent('#main'); assert(t.includes('見本 二年二') && !/見本 [一三]年/.test(t), where); };
   await page.click('[data-tab=roster]'); await only2('名簿'); await page.click('[data-tab=scores]'); await only2('得点');

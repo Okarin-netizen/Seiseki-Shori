@@ -51,6 +51,9 @@ label{margin-right:10px;white-space:nowrap}
 header{background:var(--cover);color:#fff;position:sticky;top:0;z-index:5;padding:6px 20px 0}
 .title{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;background:var(--paper);color:var(--ink);padding:6px 6px 6px 14px;outline:1px solid var(--rule2);outline-offset:-3px;margin-right:12px}
 .title input,.title select{border:0;border-bottom:1px solid var(--field);border-radius:0;background:transparent;padding:0 4px;height:23px;font-weight:700}
+/* 欄を開いている間は、字の幅が広いパソコンでも1行に収まるように、版の表記を隠す(下にも出ている) */
+.title:has(#titleForm:not([hidden])) h1 .note{display:none}
+#titleText{margin:0 8px 0 4px}#titleText .note{font-weight:400}.title .link{font-size:13px;margin-right:8px;white-space:nowrap}
 .title label{color:var(--sub);font-size:12px}.title input,.title select{color:var(--ink);font-size:14px}
 header>.bar>label{margin-right:4px}header>.bar>label select{color:var(--ink);border-color:#fff;font-weight:700}
 header>.bar>button{background:transparent;color:#fff;border-color:#b5d0e5}header>.bar>button:hover{border-color:#fff;background:#215680}
@@ -204,10 +207,11 @@ footer{padding:14px;text-align:center}
 <body>
 <header>
   <div class="bar">
-    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.20.1)</span></h1>
-    <label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
+    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.21.0)</span></h1>
+    <b id="titleText"></b><button class="link" id="titleEdit" data-act="titleEdit" title="年度・学年・教科を直す">直す</button>
+    <span id="titleForm" hidden><label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
-    <label>教科 <input id="subject" size="6" placeholder="未入力"></label></div>
+    <label>教科 <input id="subject" size="6" placeholder="未入力"></label><button class="link" data-act="titleClose">閉じる</button></span></div>
     <label>クラス <select id="classSel"></select></label>
     <label>期間 <select id="periodSel"></select></label>
     <span style="flex:1"></span>
@@ -225,9 +229,10 @@ footer{padding:14px;text-align:center}
 <main id="main"></main>
 <input type="file" id="rosterFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
 <footer class="note">
-<div>ver 0.20.1 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.21.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary>更新履歴</summary>
 <table>
+<tr><td>ver 0.21.0</td><td>2026-12-26</td><td>画面のいちばん上の年度・学年・教科を、「2026年度 2年 技術」のように文字だけで出すように。学年を切り替える欄と見分けにくかったため。変えるときは、横の「直す」を押すと欄が開く。新しいデータを作ったときは、確かめられるように初めから開く。計算と保存ファイルの形は変わらない</td></tr>
 <tr><td>ver 0.20.1</td><td>2026-12-26</td><td>中のプログラムを整理。画面・計算・保存ファイルの形は、ver 0.20.0 と同じ</td></tr>
 <tr><td>ver 0.20.0</td><td>2026-12-25</td><td>説明書がなくても使えるように、画面の順番・知らせる場所・言葉を直した。見出し札は作業の順に「1 名簿、2 得点、3 要確認、4 結果・書き出し」とし、「出欠」「基準の設定」「データと控え」は右に分けた。札の下に「いまここ」の1行を出し、次へ進むボタンを1つ付けた。満点より大きい点などの打ち間違いは、マスに残して赤く囲み、表のすぐ上で知らせる。「欠」と打つと「免」として入る。表の最後で Enter を押すと次の列へ移る。テストの足し方を1つにし、点が半分より少ない人にしか入っていない項目は「入力中」として、未入力の印と要確認の人数に入れない。名簿は、読み取った結果を先に出す。期間の「学年」は「学年末」、クラスの「学年全体」は「全クラス」に変えた。基準が初めの値のままのときは、貼る前に知らせる。評価の計算は変わらない</td></tr>
 <tr><td>ver 0.19.1</td><td>2026-12-25</td><td>日本語のフォントの指定を増やした。BIZ UDPゴシックやメイリオがないパソコンでも、中国語の字形にならず、日本語の字形で出るように</td></tr>

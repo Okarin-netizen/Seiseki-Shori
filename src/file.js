@@ -32,7 +32,7 @@ async function writeToPicked(id, text, asNew) {
 }
 async function saveFile(asNew) {
   const blank = DATA_KEYS.filter(([k]) => !data[k].trim());
-  if (blank.length && !confirm(`${blank.map(x => x[1]).join('・')}が空欄です。ファイル名に入らないので、他のデータと取り違えるかもしれません。このまま保存しますか?`)) return $('#' + blank[0][0]).focus();
+  if (blank.length && !confirm(`${blank.map(x => x[1]).join('・')}が空欄です。ファイル名に入らないので、他のデータと取り違えるかもしれません。このまま保存しますか?`)) return openTitle(blank[0][0]);
   const id = data.id, pass = await savePass(id, asNew);
   if (pass === null) return;
   if (data.id !== id) return toast('別のデータに変わったので、保存しませんでした。もう一度押してください。');

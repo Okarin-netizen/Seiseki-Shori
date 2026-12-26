@@ -22,7 +22,7 @@ const openFold = require('./test-open.js');
   const roster = async page => {
     await page.click('[data-tab=roster]');
     await openFold(page, 'read'); await page.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎'); await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]');
-    await page.fill('#subject', '技術'); await page.press('#subject', 'Tab'); await page.waitForTimeout(50);
+    await page.click('[data-act=titleEdit]'); await page.fill('#subject', '技術'); await page.press('#subject', 'Tab'); await page.waitForTimeout(50);
   };
   const names = page => page.evaluate(() => allStudents(data).map(s => s.name));
   const grab = async (page, name, run) => { const [d] = await Promise.all([page.waitForEvent('download'), run()]); const to = path.join(tmp, name); await d.saveAs(to); return to; };

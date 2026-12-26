@@ -115,7 +115,7 @@ const openFold = require('./test-open.js');
   await main.click('[data-tab=roster]');
   await openFold(main, 'read'); await main.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎\n2\t2\t1\t見本 三郎\n2\t2\t2\t見本 四郎');
   await main.click('[data-act=pasteRead]'); await main.click('[data-act=impRun]');
-  await main.fill('#subject', '技術'); await main.press('#subject', 'Tab'); await main.waitForTimeout(50);
+  await main.click('[data-act=titleEdit]'); await main.fill('#subject', '技術'); await main.press('#subject', 'Tab'); await main.waitForTimeout(50);
   await main.click('[data-tab=scores]'); await main.fill('#testName', '中間'); await main.fill('#testMax-v1', '50'); await main.click('[data-act=testAdd]');
   const handout = await save(main, 'もと.seiseki');
 

@@ -278,7 +278,7 @@ function runImport() {
   }
   sortClasses();
   if (plan.length > 1) classId = gradeView().key || classId;
-  importState = null; folds = {}; imported = plan.reduce((a, p) => a + p.list.length, 0); changed(); render(); scrollTo(0, 0);
+  importState = null; folds = {}; titleOpen = false; imported = plan.reduce((a, p) => a + p.list.length, 0); changed(); render(); scrollTo(0, 0);
 }
 
 /* ---------- 操作 ---------- */

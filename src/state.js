@@ -21,9 +21,10 @@ let bads = []; /* 打ち間違えて、まだ入っていない点 { id, item, t
 let folds = {}; /* 先生が自分で開け閉めした欄。画面を移ると初めの形に戻る */
 const gradeClass = g => (!g ? 'gN' : g[0] === 'A' ? 'gA' : g[0] === 'C' ? 'gC' : '');
 let storageBroken = false;
+let titleOpen = false; /* いちばん上の年度・学年・教科を直している間だけ、欄を開く */
 /* 途中の作業をやめる(読み込み・取り込みの途中、直しかけの生徒、打ち間違えた点)。データが入れかわったときに使う */
 function clearWork() {
-  importState = null; scoreImport = null; pasteLog = null; editId = null; bads = [];
+  importState = null; scoreImport = null; pasteLog = null; editId = null; bads = []; titleOpen = false;
 }
 
 /* 表示の対象。classId が 'all'(学年が混ざったデータでは 'all2' など)なら全クラス(cls() は null) */

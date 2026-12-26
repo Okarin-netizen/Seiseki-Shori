@@ -9,7 +9,7 @@ const openFold = require('./test-open.js');
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 }, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  page.on('dialog', d => d.accept());
+  let answer = true; page.on('dialog', d => (answer ? d.accept() : d.dismiss()));
   await page.goto(require('url').pathToFileURL(path.join(__dirname, '..', 'index.html')).href);
   const shot = name => page.screenshot({ path: path.join(tmp, name + '.png') });
   const tab = k => page.click(`[data-tab=${k}]`), text = s => page.locator(s).innerText(), wait = () => page.waitForTimeout(80);
@@ -19,6 +19,7 @@ const openFold = require('./test-open.js');
   const score = (r, c) => page.evaluate(([i, n]) => data.classes[0].students[i].scores[columnsOfItems()[n].id], [r, c]);
   const read = async t => { await tab('roster'); await openFold(page, 'read'); await page.fill('#paste', t); await page.click('[data-act=pasteRead]'); };
 
+  assert((await text('.title')).includes('年度 (学年・教科は未入力)')); assert.strictEqual(await page.isVisible('#grade'), false);
   // 札は作業の順。名簿がない間はクラスの欄を出さず、どの札からも名簿へ行ける
   assert.deepStrictEqual(await page.locator('#tabs button').allInnerTexts(), ['1 名簿', '2 得点', '3 要確認', '4 結果・書き出し', '出欠', '基準の設定', 'データと控え']);
   assert.strictEqual(await page.isVisible('#classSel'), false);
@@ -44,6 +45,22 @@ const openFold = require('./test-open.js');
   assert.strictEqual(await text('[data-act=impRun]'), 'この30人を取り込む'); await shot('import');
   await page.fill('[data-act=impSubject]', '技術'); await page.click('[data-act=impRun]'); await wait();
   assert.strictEqual(await page.inputValue('#subject'), '技術'); assert((await text('#now')).includes('30人を取り込みました'));
+  // いちばん上の年度・学年・教科は文字だけで、「直す」を押したときだけ欄が開く
+  const title = async () => [(await text('.title')).replace(/\s+/g, ' ').replace(/^.*?\) /, ''), await page.isVisible('#grade')], focus = () => page.evaluate(() => document.activeElement.id);
+  await page.evaluate(() => { data.year = '2026'; changed(); render(); unsaved = false; });
+  assert.deepStrictEqual(await title(), ['2026年度 2年 技術 直す', false]); await shot('title');
+  await page.click('#titleEdit'); await wait(); assert.strictEqual(await page.isVisible('#titleText'), false); assert.strictEqual(await page.isVisible('#grade'), true); assert.strictEqual(await focus(), 'year'); await shot('title_open');
+  assert.strictEqual(await page.evaluate(() => $('#btnOpen').offsetTop === $('#btnSave').offsetTop && $('#btnSave').offsetTop < $('.title').offsetTop + $('.title').offsetHeight), true, '欄を開くとボタンが次の行に落ちる');
+  await page.keyboard.press('Control+A'); await type('99', 'Enter'); assert.strictEqual(await page.isVisible('#grade'), true); assert.strictEqual(await page.evaluate(() => data.year), '2026'); // 使えない年度では閉じない
+  await page.fill('#subject', '家庭'); await type('Escape'); assert.deepStrictEqual(await title(), ['2026年度 2年 技術 直す', false]); assert.strictEqual(await page.evaluate(() => unsaved), false); assert.strictEqual(await focus(), 'titleEdit');
+  await page.click('#titleEdit'); await page.selectOption('#grade', '3年'); await page.fill('#subject', '家庭'); await type('Enter'); assert.deepStrictEqual(await title(), ['2026年度 3年 家庭 直す', false]);
+  await page.click('#titleEdit'); await page.selectOption('#grade', '2年'); await page.fill('#subject', ''); await page.click('[data-act=titleClose]', { delay: 60 }); await wait(); assert.deepStrictEqual(await title(), ['2026年度 2年 (教科は未入力) 直す', false]);
+  /* 空欄のまま保存しようとしてやめると、空いている欄が開く */
+  answer = false; await page.click('#btnSave'); await wait(); answer = true; assert.strictEqual(await focus(), 'subject'); await type('技術', 'Enter'); assert.deepStrictEqual(await title(), ['2026年度 2年 技術 直す', false]);
+  /* 札を移ると閉じる。新しいデータを作ったときは、確かめられるように開いている */
+  await page.click('#titleEdit'); await tab('data'); assert.strictEqual(await page.isVisible('#grade'), false);
+  const here = await page.evaluate(() => data.id); await page.click('[data-act=bookNew]'); await wait(); assert.strictEqual(await focus(), 'grade'); await shot('title_new');
+  await page.evaluate(id => { openBook(id); render(); }, here); assert.deepStrictEqual(await title(), ['2026年度 2年 技術 直す', false]); await tab('roster');
   // 点がまだないときの要確認と結果は、行き先だけを出す
   for (const k of ['check', 'result']) { await tab(k); assert((await text('#main')).includes('まだ点が入っていません')); assert.strictEqual(await page.locator('#main button').count(), 1); assert.strictEqual(await text('#now'), ''); }
   await page.click('#main [data-act=go]'); assert((await text('#now')).includes('テストや提出物を1つ足すと'));
