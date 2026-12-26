@@ -27,7 +27,7 @@ const openFold = require('./test-open.js');
   let ctx = await newCtx(), page = await open(ctx);
   await roster(page, '学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎');
   assert.strictEqual(await page.inputValue('#grade'), '2年');
-  await page.fill('#year', '2026'); await page.fill('#subject', '技術'); await page.press('#subject', 'Tab'); await page.waitForTimeout(50);
+  await page.click('[data-act=titleEdit]'); await page.fill('#year', '2026'); await page.fill('#subject', '技術'); await page.press('#subject', 'Tab'); await page.waitForTimeout(50);
   assert((await page.title()).startsWith('2026年度 2年 技術'));
   await page.locator('[data-act=stDel]').first().click();
   assert.deepStrictEqual(await names(page), ['見本 二郎']);

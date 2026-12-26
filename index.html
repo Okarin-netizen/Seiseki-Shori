@@ -51,6 +51,7 @@ label{margin-right:10px;white-space:nowrap}
 header{background:var(--cover);color:#fff;position:sticky;top:0;z-index:5;padding:6px 20px 0}
 .title{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;background:var(--paper);color:var(--ink);padding:6px 6px 6px 14px;outline:1px solid var(--rule2);outline-offset:-3px;margin-right:12px}
 .title input,.title select{border:0;border-bottom:1px solid var(--field);border-radius:0;background:transparent;padding:0 4px;height:23px;font-weight:700}
+#titleText{margin:0 8px 0 4px}#titleText .note{font-weight:400}.title .link{font-size:13px;margin-right:8px;white-space:nowrap}
 .title label{color:var(--sub);font-size:12px}.title input,.title select{color:var(--ink);font-size:14px}
 header>.bar>label{margin-right:4px}header>.bar>label select{color:var(--ink);border-color:#fff;font-weight:700}
 header>.bar>button{background:transparent;color:#fff;border-color:#b5d0e5}header>.bar>button:hover{border-color:#fff;background:#215680}
@@ -204,10 +205,11 @@ footer{padding:14px;text-align:center}
 <body>
 <header>
   <div class="bar">
-    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.20.1)</span></h1>
-    <label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
+    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.21.0)</span></h1>
+    <b id="titleText"></b><button class="link" id="titleEdit" data-act="titleEdit" title="年度・学年・教科を直す">直す</button>
+    <span id="titleForm" hidden><label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
-    <label>教科 <input id="subject" size="6" placeholder="未入力"></label></div>
+    <label>教科 <input id="subject" size="6" placeholder="未入力"></label><button class="link" data-act="titleClose">閉じる</button></span></div>
     <label>クラス <select id="classSel"></select></label>
     <label>期間 <select id="periodSel"></select></label>
     <span style="flex:1"></span>
@@ -225,9 +227,10 @@ footer{padding:14px;text-align:center}
 <main id="main"></main>
 <input type="file" id="rosterFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
 <footer class="note">
-<div>ver 0.20.1 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.21.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary>更新履歴</summary>
 <table>
+<tr><td>ver 0.21.0</td><td>2026-12-26</td><td>画面のいちばん上の年度・学年・教科を、「2026年度 2年 技術」のように文字だけで出すように。学年を切り替える欄と見分けにくかったため。変えるときは、横の「直す」を押すと欄が開く。新しいデータを作ったときは、確かめられるように初めから開く。計算と保存ファイルの形は変わらない</td></tr>
 <tr><td>ver 0.20.1</td><td>2026-12-26</td><td>中のプログラムを整理。画面・計算・保存ファイルの形は、ver 0.20.0 と同じ</td></tr>
 <tr><td>ver 0.20.0</td><td>2026-12-25</td><td>説明書がなくても使えるように、画面の順番・知らせる場所・言葉を直した。見出し札は作業の順に「1 名簿、2 得点、3 要確認、4 結果・書き出し」とし、「出欠」「基準の設定」「データと控え」は右に分けた。札の下に「いまここ」の1行を出し、次へ進むボタンを1つ付けた。満点より大きい点などの打ち間違いは、マスに残して赤く囲み、表のすぐ上で知らせる。「欠」と打つと「免」として入る。表の最後で Enter を押すと次の列へ移る。テストの足し方を1つにし、点が半分より少ない人にしか入っていない項目は「入力中」として、未入力の印と要確認の人数に入れない。名簿は、読み取った結果を先に出す。期間の「学年」は「学年末」、クラスの「学年全体」は「全クラス」に変えた。基準が初めの値のままのときは、貼る前に知らせる。評価の計算は変わらない</td></tr>
 <tr><td>ver 0.19.1</td><td>2026-12-25</td><td>日本語のフォントの指定を増やした。BIZ UDPゴシックやメイリオがないパソコンでも、中国語の字形にならず、日本語の字形で出るように</td></tr>
@@ -1298,7 +1301,7 @@ let imported = 0; /* 名簿を取り込んだ直後の人数 */
 const tabName = key => TABS.find(t => t[0] === key)[1];
 const goButton = to => `<button class="next" data-act="go" data-to="${to}">${tabName(to)}へ</button>`;
 function goTab(to) {
-  tab = to; folds = {}; itemsOpen = false; imported = 0; exemptNote = false;
+  tab = to; folds = {}; itemsOpen = false; imported = 0; titleOpen = false; exemptNote = false;
 }
 
 /* 点を入れる生徒。転出・授業を受けていない・保留の生徒は数えない */
@@ -1904,9 +1907,10 @@ let bads = []; /* 打ち間違えて、まだ入っていない点 { id, item, t
 let folds = {}; /* 先生が自分で開け閉めした欄。画面を移ると初めの形に戻る */
 const gradeClass = g => (!g ? 'gN' : g[0] === 'A' ? 'gA' : g[0] === 'C' ? 'gC' : '');
 let storageBroken = false;
+let titleOpen = false; /* いちばん上の年度・学年・教科を直している間だけ、欄を開く */
 /* 途中の作業をやめる(読み込み・取り込みの途中、直しかけの生徒、打ち間違えた点)。データが入れかわったときに使う */
 function clearWork() {
-  importState = null; scoreImport = null; pasteLog = null; editId = null; bads = [];
+  importState = null; scoreImport = null; pasteLog = null; editId = null; bads = []; titleOpen = false;
 }
 
 /* 表示の対象。classId が 'all'(学年が混ざったデータでは 'all2' など)なら全クラス(cls() は null) */
@@ -2228,15 +2232,33 @@ function showTabs() {
   const left = data.classes.length ? checkList().filter(x => !isChecked(x)).length : 0;
   $('#tabs').innerHTML = TABS.map(([k, label]) => `<button data-tab="${k}" class="${[/^\d/.test(label) ? '' : 'aux', k === tab ? 'on' : ''].filter(Boolean).join(' ')}">${label}${k === 'check' && left ? `<span class="badge" title="未確認の人数">${left}</span>` : ''}</button>`).join('');
 }
+/* いちばん上の年度・学年・教科。このデータが何の成績かを示す名札で、ふだんは文字だけを出す */
+function showTitle() {
+  const blank = DATA_KEYS.filter(([k]) => !data[k].trim()).map(x => x[1]).join('・');
+  $('#titleText').innerHTML = [esc(dataTitle()), blank && `<span class="note">(${blank}は未入力)</span>`].filter(Boolean).join(' ');
+  $('#titleText').hidden = $('#titleEdit').hidden = titleOpen;
+  $('#titleForm').hidden = !titleOpen;
+  $('#subject').value = data.subject;
+  $('#year').value = data.year;
+  $('#grade').innerHTML = options(['', ...GRADE_NAMES].map(g => [g, g || '—']), data.grade);
+}
+/* 欄を開いて、key(year・grade・subject)の欄にカーソルを置く */
+function openTitle(key) {
+  titleOpen = true; render();
+  setTimeout(() => $('#' + key).focus(), 0);
+}
+function closeTitle() {
+  titleOpen = false; render();
+  $('#titleEdit').focus();
+}
+const titleClicks = { titleEdit: () => openTitle('year'), titleClose: closeTitle };
 /* 見出し札ごとの画面 */
 const VIEWS = { settings: viewSettings, roster: viewRoster, scores: viewScores, attend: viewAttend, check: viewCheck, result: viewResult, data: viewData };
 function render() {
   classId = isAll() ? whole().key : cls() ? cls().id : null;
   if (!periodList(data.settings).some(p => p.key === period) || (data.settings.terms === 2 && period === '3')) period = '1';
   $('#periodSel').innerHTML = options(periodList(data.settings).map(p => [p.key, p.label]), period);
-  $('#subject').value = data.subject;
-  $('#year').value = data.year;
-  $('#grade').innerHTML = options(['', ...GRADE_NAMES].map(g => [g, g || '—']), data.grade);
+  showTitle();
   document.title = [dataTitle(), '成績処理(試作版)'].filter(Boolean).join(' - ');
   showNotice();
   $('#classSel').innerHTML = data.classes.length ? options([...wholes().map(w => [w.key, w.label]), ...data.classes.map(c => [c.id, c.name])], classId) : '<option>(名簿なし)</option>';
@@ -2831,7 +2853,7 @@ function runImport() {
   }
   sortClasses();
   if (plan.length > 1) classId = gradeView().key || classId;
-  importState = null; folds = {}; imported = plan.reduce((a, p) => a + p.list.length, 0); changed(); render(); scrollTo(0, 0);
+  importState = null; folds = {}; titleOpen = false; imported = plan.reduce((a, p) => a + p.list.length, 0); changed(); render(); scrollTo(0, 0);
 }
 
 /* ---------- 操作 ---------- */
@@ -3469,7 +3491,7 @@ ${fold('about', 'くわしい説明', '自動保存・ファイル・控え・�
 <tr><th>ファイルに保存</th><td>パソコンや USB などに残します。別のPCでは「ファイルを開く」で読み込みます。同じファイルに上書きし、分けて残すときは「別名で保存」を使います。</td></tr>
 <tr><th>控え</th><td>間違えたときに前の状態へ戻すためのものです。変更している間は約10分ごとに、大きな操作では直前に、自動で残ります。残るのは新しい20回分と、それより前は1日1回分(10日分)までです。容量が足りないときは、古い控えから消えます。</td></tr>
 <tr><th>パスワード</th><td>「ファイルに保存」を初めて押したときに、付けるか付けないかを選びます。2回目からは同じ選び方で上書きします。変えるときや外すときは「別名で保存」を押してください。前に保存したファイルは、前のパスワードのまま残ります。ページを開き直したあとは、もう一度聞きます。守られるのは保存したファイルだけで、このブラウザに残る控え、CSV、印刷したものは守られません。ブラウザに「パスワードを保存しますか」と出たら、共用のPCでは保存しないでください。</td></tr>
-<tr><th>データの切り替え</th><td>1つのデータに、1つの年度・学年・教科の全クラスが入ります。年度・学年・教科は、画面のいちばん上で直せます。下の「開く」で切り替えても、今のデータは一覧に残ります。</td></tr></table>`)}</section>
+<tr><th>データの切り替え</th><td>1つのデータに、1つの年度・学年・教科の全クラスが入ります。年度・学年・教科は、画面のいちばん上の「直す」で変えられます。下の「開く」で切り替えても、今のデータは一覧に残ります。</td></tr></table>`)}</section>
 <section><h2>年度・学年ごとのデータ</h2>
 ${books.length ? `<div class="scroll"><table><tr><th>データ</th><th>生徒</th><th>得点</th><th>最後の変更</th><th>ファイル</th><th></th></tr>
 ${books.map(b => `<tr${b.id === data.id ? ' class="now"' : ''}><td><b>${esc(b.meta.title || '名前なし')}</b>${b.meta.sample ? ' <span class="tag">見本</span>' : ''}</td>${count(b.meta)}<td>${timeText(b.meta.at)}</td><td>${b.meta.unsaved ? '未保存の変更あり' : b.meta.fileName ? '保存済み' : '—'}</td><td class="acts">${b.id === data.id ? '開いています' : `<button data-act="bookOpen" data-id="${esc(b.id)}">開く</button>`} <button class="danger" data-act="bookDel" data-id="${esc(b.id)}">消す</button></td></tr>`).join('')}</table></div>` : '<p>まだデータがありません。</p>'}
@@ -3491,7 +3513,7 @@ const dataClicks = {
   bookNew: () => {
     const d = emptyData();
     if (!data.isSample) { d.settings = deepCopy(data.settings); d.settings.pointCuts = {}; d.year = data.year || d.year; d.subject = data.subject; }
-    startData(d, true); tab = 'roster';
+    startData(d, true); tab = 'roster'; openTitle('grade');
     toast('新しいデータを作りました。上の「学年」を選び、名簿を読み込んでください。');
   },
   newYear: () => {
@@ -3501,7 +3523,7 @@ const dataClicks = {
     d.items = []; d.settings.pointCuts = {};
     for (const c of d.classes) delete c.lessons;
     for (const c of d.classes) c.students = c.students.filter(s => !s.moved).map(s => Object.assign(newStudent(s.no, s.name), { sid: s.sid, skip: s.skip, off: s.off, kr: s.kr }, s.home ? { home: s.home } : {}));
-    startData(d, true); tab = 'roster';
+    startData(d, true); tab = 'roster'; openTitle('grade');
     toast('新しい年度のデータを作りました。上の「年度」と「学年」を確かめてください。');
   },
   bookDel: el => {
@@ -3585,6 +3607,7 @@ const clickActions = {
   ...transferClicks,
   ...dataClicks,
   ...nowClicks,
+  ...titleClicks,
   ...attendClicks,
   ...reportClicks,
   ...mergeClicks
@@ -3693,8 +3716,17 @@ document.addEventListener('keydown', e => {
   if (el.classList.contains('att')) return attendKey(e);
   if (e.isComposing) return;
   if (e.key === 'Enter' && /^test(Name|Max-)/.test(el.id)) { e.preventDefault(); $('[data-act=testAdd]').click(); return; }
+  if (el.tagName === 'INPUT' && el.closest('#titleForm')) titleKey(e, el);
   if (el.classList.contains('score')) scoreKey(e, el);
 });
+/* 年度・教科の欄。Enter で決めて閉じ、Escape は打ちかけの字を捨てて閉じる */
+function titleKey(e, el) {
+  if (e.key === 'Escape') { el.value = data[el.id]; closeTitle(); }
+  if (e.key !== 'Enter') return;
+  const typed = el.value.trim();
+  e.preventDefault(); el.blur(); /* ここで change が起き、使える値なら data に入る */
+  if (typed === data[el.id].trim()) closeTitle(); else el.focus();
+}
 function scoreKey(e, el) {
   const { id, item } = el.dataset, isWrong = () => !!badOf({ id }, item);
   if (e.key === 'Escape') { dropBad(id, item); refreshRow(findStudent(id)); refreshNotes(); el.select(); return; }
@@ -3797,7 +3829,7 @@ async function writeToPicked(id, text, asNew) {
 }
 async function saveFile(asNew) {
   const blank = DATA_KEYS.filter(([k]) => !data[k].trim());
-  if (blank.length && !confirm(`${blank.map(x => x[1]).join('・')}が空欄です。ファイル名に入らないので、他のデータと取り違えるかもしれません。このまま保存しますか?`)) return $('#' + blank[0][0]).focus();
+  if (blank.length && !confirm(`${blank.map(x => x[1]).join('・')}が空欄です。ファイル名に入らないので、他のデータと取り違えるかもしれません。このまま保存しますか?`)) return openTitle(blank[0][0]);
   const id = data.id, pass = await savePass(id, asNew);
   if (pass === null) return;
   if (data.id !== id) return toast('別のデータに変わったので、保存しませんでした。もう一度押してください。');

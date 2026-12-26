@@ -25,6 +25,7 @@ const clickActions = {
   ...transferClicks,
   ...dataClicks,
   ...nowClicks,
+  ...titleClicks,
   ...attendClicks,
   ...reportClicks,
   ...mergeClicks

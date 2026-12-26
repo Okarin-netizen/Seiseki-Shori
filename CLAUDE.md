@@ -21,7 +21,7 @@
 
 - 計算(画面を使わない): `core.js` … 評価・評定・名簿・照らし合わせ / `xlsx.js` … Excel の名簿 / `merge.js` … 先生ごとのファイルをまとめる(後ろの半分は、その画面)
 - データと保存: `data.js` … データの形と `normalize` / `store.js` … ブラウザの控え / `book.js` … 自動保存・「元に戻す」・ほかのタブ / `file.js` … ファイルに保存・開く / `lock.js` … パスワード
-- 画面の土台: `state.js` … 今の状態と、どの画面でも使う小さな関数 / `screen.js` … 枠と描き直し / `now.js` … 「いまここ」の1行と、「入力中」の数え方 / `events.js` … クリック・入力・キー・貼り付け / `actions.js` … 操作の表 / `start.js` … 開いたとき
+- 画面の土台: `state.js` … 今の状態と、どの画面でも使う小さな関数 / `screen.js` … 枠と描き直し、いちばん上の年度・学年・教科 / `now.js` … 「いまここ」の1行と、「入力中」の数え方 / `events.js` … クリック・入力・キー・貼り付け / `actions.js` … 操作の表 / `start.js` … 開いたとき
 - 画面ごと: `roster.js` … 1 名簿 / `import.js` … 名簿の読み込み / `exchange.js` … 交流学級 / `scores.js` … 2 得点 / `score-import.js` … 採点結果の取り込み / `check.js` … 3 要確認 / `transfer.js` … 4 結果の転記と CSV / `report.js` … 4 結果の分布・内訳・一覧・照らし合わせ / `attend.js` … 出欠 / `settings.js` … 基準の設定 / `data-view.js` … データと控え / `sample.js` … 見本
 - ボタンや入力欄(`data-act`)の操作は、その画面のファイルの最後の `…Clicks`・`…Changes` に書く
 - 選ぶ欄は `options`、CSV は `toCsv`、文字の比べ方は `plainText`、名前の順は `compareNames` を使う(同じものを作らない)
