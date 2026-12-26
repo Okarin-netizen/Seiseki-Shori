@@ -116,6 +116,7 @@ textarea{width:100%;min-height:92px}
 .chip{display:inline-block;border:1px solid var(--field);color:var(--sub);padding:1px 10px;margin:0 0 0 -1px;cursor:pointer;background:var(--paper);font-size:13px;position:relative}
 .chip input{position:absolute;opacity:0;width:1px;height:1px}
 .chip:hover{background:var(--accbg)}.chip:has(:focus-visible){outline:2px solid var(--acc);outline-offset:1px;z-index:1}
+.exchange{margin-top:4px}.takes{white-space:nowrap;margin-left:4px;font-size:13px}.takes .chip:first-of-type{margin-left:4px}
 .chip:has(:checked){background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
 summary{cursor:pointer}summary::marker{color:var(--rule2)}summary:hover{color:var(--acc)}summary b{font-size:15px;margin-right:10px}
 details[open]>summary{margin-bottom:8px}
@@ -207,7 +208,7 @@ footer{padding:14px;text-align:center}
 <body>
 <header>
   <div class="bar">
-    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.21.0)</span></h1>
+    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.22.0)</span></h1>
     <b id="titleText"></b><button class="link" id="titleEdit" data-act="titleEdit" title="年度・学年・教科を直す">直す</button>
     <span id="titleForm" hidden><label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
@@ -229,9 +230,10 @@ footer{padding:14px;text-align:center}
 <main id="main"></main>
 <input type="file" id="rosterFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
 <footer class="note">
-<div>ver 0.21.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.22.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary>更新履歴</summary>
 <table>
+<tr><td>ver 0.22.0</td><td>2026-12-26</td><td>「1 名簿」の表の生徒の行から、特別支援学級の生徒を交流学級に入れられるように。そのうえで、授業を「受けている」「受けていない」を選ぶ。受けていない生徒も交流学級の名簿に残り、成績の対象からだけ外れる。全員分を1か所で選ぶ欄は「特別支援学級の生徒をまとめて選ぶ」にたたんだ</td></tr>
 <tr><td>ver 0.21.0</td><td>2026-12-26</td><td>画面のいちばん上の年度・学年・教科を、「2026年度 2年 技術」のように文字だけで出すように。学年を切り替える欄と見分けにくかったため。変えるときは、横の「直す」を押すと欄が開く。新しいデータを作ったときは、確かめられるように初めから開く。計算と保存ファイルの形は変わらない</td></tr>
 <tr><td>ver 0.20.1</td><td>2026-12-26</td><td>中のプログラムを整理。画面・計算・保存ファイルの形は、ver 0.20.0 と同じ</td></tr>
 <tr><td>ver 0.20.0</td><td>2026-12-25</td><td>説明書がなくても使えるように、画面の順番・知らせる場所・言葉を直した。見出し札は作業の順に「1 名簿、2 得点、3 要確認、4 結果・書き出し」とし、「出欠」「基準の設定」「データと控え」は右に分けた。札の下に「いまここ」の1行を出し、次へ進むボタンを1つ付けた。満点より大きい点などの打ち間違いは、マスに残して赤く囲み、表のすぐ上で知らせる。「欠」と打つと「免」として入る。表の最後で Enter を押すと次の列へ移る。テストの足し方を1つにし、点が半分より少ない人にしか入っていない項目は「入力中」として、未入力の印と要確認の人数に入れない。名簿は、読み取った結果を先に出す。期間の「学年」は「学年末」、クラスの「学年全体」は「全クラス」に変えた。基準が初めの値のままのときは、貼る前に知らせる。評価の計算は変わらない</td></tr>
@@ -2407,8 +2409,8 @@ const HOWTO = `<details><summary>よくある場面での操作(保留・飛ば�
 <tr><th>場面</th><th>操作</th></tr>
 <tr><td>長欠でほとんど受けていない</td><td>判定を「保留」にする。得点の入力は不要</td></tr>
 <tr><td>長欠だが一部は受けている</td><td>受けていない項目を、まとめて「免」にする</td></tr>
-<tr><td>特別支援の生徒が、交流学級で授業を受けている</td><td>「1 名簿」で交流学級を選ぶ。その学級の生徒と一緒に成績を付けられる</td></tr>
-<tr><td>特別支援の生徒が、交流学級で授業を受けていない</td><td>「1 名簿」で「授業を受けていない」を選ぶ。成績の対象から外れる</td></tr>
+<tr><td>特別支援の生徒が、交流学級で授業を受けている</td><td>「1 名簿」の生徒の行で、交流学級を選ぶ。その学級の生徒と一緒に成績を付けられる</td></tr>
+<tr><td>特別支援の生徒が、交流学級で授業を受けていない</td><td>「1 名簿」の生徒の行で、授業を「受けていない」にする。交流学級の名簿に残したまま、成績の対象から外れる</td></tr>
 <tr><td>特別支援で、校務には入力しない</td><td>転記を「飛ばす」にする。基準と判定は同じ</td></tr>
 <tr><td>出席数が気になる</td><td>「気になる」を「あり」にしてメモを書く</td></tr>
 <tr><td>1回だけ欠席した</td><td>そのセルに「免」と入れる</td></tr></table></details>`;
@@ -2417,19 +2419,23 @@ const FLAG_NOTES = { hold: () => `保留: ${periodLabel(period)}の評価を自�
 const flagOn = (s, key) => (key === 'hold' ? stateOf(s).hold : s[key]);
 const flagNotes = s => Object.keys(FLAG_NOTES).filter(k => flagOn(s, k)).map(k => `<div class="note">${FLAG_NOTES[k]()}</div>`).join('');
 function viewRoster() {
-  const c = cls();
-  const students = viewStudents();
+  const c = cls(), here = viewStudents();
+  /* 特別支援学級の名簿には、ここから交流学級に入れた生徒も続けて出す。続けて選べるように */
+  const guests = c && isSupport(c) ? allStudents(data).filter(s => s.kr && s.home === c.name) : [], students = [...here, ...guests];
   const classList = `<datalist id="classNames">${data.classes.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>`;
   const row = s => s.id === editId
     ? `<tr class="editing">${classCell(s)}<td><input id="edSid" value="${esc(s.sid)}" size="6" aria-label="学籍番号"></td><td><input id="edNo" value="${esc(s.no)}" size="4" aria-label="番号"></td><td><input id="edName" value="${esc(s.name)}" size="14" aria-label="氏名"></td><td colspan="2">組 <input id="edClass" list="classNames" value="${esc(classOf(s).name)}" size="8"></td><td class="acts"><button class="primary" data-act="stSave" data-id="${s.id}">保存</button> <button data-act="stCancel">やめる</button></td></tr>`
-    : `<tr>${classCell(s)}<td>${esc(s.sid)}</td><td>${esc(noOf(s))}</td><td>${esc(s.name)}${isAway(s) ? ` <span class="tag skip">${awayText(s)}</span>` : ''}${s.kr ? ` <span class="note">${esc(s.home)}</span>` : ''}</td><td>${settingSelects(s)}${movedChip(s)}${flagNotes(s)}</td><td><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" size="24"></td><td class="acts"><button data-act="stEdit" data-id="${s.id}">直す</button> <button class="danger" data-act="stDel" data-id="${s.id}">消す</button></td></tr>`;
-  const moved = students.filter(s => s.moved).length;
-  const table = students.length || c ? `<section><h2>${esc(viewName())}の生徒(${students.length}人${moved ? `・うち転出 ${moved}人` : ''})</h2>
+    : `<tr>${classCell(s)}<td>${esc(s.sid)}</td><td>${esc(noOf(s))}</td><td>${esc(s.name)}${isAway(s) ? ` <span class="tag skip">${awayText(s)}</span>` : ''}${s.kr ? ` <span class="note">${esc(s.home)}</span>` : ''}</td><td>${settingSelects(s)}${movedChip(s)}${flagNotes(s)}${isSupportStudent(s) ? exchangeControls(s, 'row') : ''}</td><td><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" size="24"></td><td class="acts"><button data-act="stEdit" data-id="${s.id}">直す</button> <button class="danger" data-act="stDel" data-id="${s.id}">消す</button></td></tr>`;
+  const moved = here.filter(s => s.moved).length;
+  /* 「1組」のような名前でない学級は、特別支援学級かどうかを表の上で聞く */
+  const special = c ? `<label><input type="checkbox" data-act="special"${isSupport(c) ? ' checked' : ''}> この学級は特別支援学級(生徒ごとに交流学級を選べます)</label>` : '', ask = c && !/^(\d年)?\d+組$/.test(c.name);
+  const table = students.length || c ? `<section><h2>${esc(viewName())}の生徒(${here.length}人${moved ? `・うち転出 ${moved}人` : ''}${guests.length ? `、ほかに交流学級に入れた生徒 ${guests.length}人` : ''})</h2>
+${ask ? `<p>${special}</p>` : ''}
 <div class="scroll"><table class="ledger"><tr>${classHead()}<th>学籍番号</th><th>番号</th><th>氏名</th><th>この生徒の扱い(押すと切り替え)</th><th>メモ</th><th></th></tr>
 ${students.map(row).join('')}
 </table></div>
 <p class="addrow"><b>1人足す(転入など)</b> <label>学籍番号 <input id="addSid" size="6"></label> <label>番号 <input id="addNo" size="4"></label> <label>氏名 <input id="addName" size="14"></label> <label>組 <input id="addClass" list="classNames" value="${esc(c ? c.name : '')}" size="8"></label> <button data-act="stAdd">足す</button></p>${classList}
-<p><button data-act="rosterSave">名簿を CSV で保存(ほかの先生に配る)</button>${c ? ' <button data-act="classRename">クラス名を変える</button> <button class="danger" data-act="classDel">このクラスを削除</button>' + ` <label><input type="checkbox" data-act="special"${isSupport(c) ? ' checked' : ''}> この学級は特別支援学級</label>` : ''}</p></section>` : '';
+<p><button data-act="rosterSave">名簿を CSV で保存(ほかの先生に配る)</button>${c ? ' <button data-act="classRename">クラス名を変える</button> <button class="danger" data-act="classDel">このクラスを削除</button>' + (ask ? '' : ' ' + special) : ''}</p></section>` : '';
   const mixed = data.grade !== '複数学年' && wholes().length > 1 ? '<div class="alert">このデータには2つ以上の学年が入っています。「全体」は学年ごとに分けて出しますが、評価項目はすべての学年で共通です。学年ごとに別のテストを入れるときは、「データと控え」の「別の学年・教科のデータを作る」を押してから名簿を読み込み、取り込む学年を選んでください。</div>' : '';
   if (importState) return viewImport() + table;
   const start = !data.classes.length;
@@ -2470,10 +2476,10 @@ function studentInput(prefix, self) {
   return { sid, no, name, cname };
 }
 function buildRosterCsv() {
-  /* 交流の生徒は所属の学級で書き、交流学級の列に今の学級を入れる(読み込むと元どおりになる) */
+  /* 交流の生徒は所属の学級で書き、交流学級の列に今の学級、その隣に授業を受けているかを入れる(読み込むと元どおりになる) */
   const any = allStudents(data).some(s => s.kr || s.off);
-  const rows = [['学籍番号', '組', '番号', '氏名', '転出', ...(any ? ['交流学級'] : [])]];
-  for (const c of data.classes) for (const s of c.students) rows.push([s.sid, s.kr ? s.home : c.name, s.no, s.name, s.moved ? '転出' : '', ...(any ? [s.off ? '授業を受けていない' : s.kr ? c.name : ''] : [])]);
+  const rows = [['学籍番号', '組', '番号', '氏名', '転出', ...(any ? ['交流学級', '交流学級の授業'] : [])]];
+  for (const c of data.classes) for (const s of c.students) rows.push([s.sid, s.kr ? s.home : c.name, s.no, s.name, s.moved ? '転出' : '', ...(any ? [s.kr ? c.name : '', s.off ? '受けていない' : ''] : [])]);
   return toCsv(rows);
 }
 
@@ -2503,7 +2509,6 @@ const rosterClicks = {
         if (s.home === to.name) delete s.home;
         /* 特別支援学級からほかの学級へ移したら、交流の生徒として扱う */
         s.kr = !!s.home && !isSupport(to) && (s.kr || isSupport(from)); delete s.after;
-        if (!isSupport(to)) s.off = false;
         if (!from.students.length && !from.lessons) data.classes = data.classes.filter(c => c !== from);
         if (!isAll()) classId = to.id;
       }
@@ -2540,26 +2545,34 @@ const rosterClicks = {
 /* 特別支援学級と交流学級 */
 const isSupport = c => c.special ?? isSupportName(c.name);
 const plainClasses = () => data.classes.filter(c => !isSupport(c));
-const OFF_LABEL = '授業を受けていない(成績を付けない)';
+/* 交流学級と、授業を受けているかを選べる生徒 */
+const isSupportStudent = (s, c = classOf(s)) => !!(s.kr || s.off || isSupport(c));
+/* 授業を受けているか、いないかの2つの札。attrs は、どの生徒の札かを表す data-… */
+const takesChips = (name, off, attrs) => `<span class="takes" role="radiogroup" aria-label="交流学級での授業">授業 ${[['1', '受けている', !off], ['', '受けていない', off]].map(([v, label, on]) => `<label class="chip"><input type="radio" name="${name}" value="${v}" ${attrs}${on ? ' checked' : ''}>${label}</label>`).join('')}</span>`;
+/* 1人分の選ぶ欄。同じ生徒が名簿の表と「まとめて選ぶ」の両方に出るので、where で札の組を分ける */
+function exchangeControls(s, where) {
+  const c = classOf(s), now = s.kr || !isSupport(c) ? c.id : 'own', home = homeOf(s);
+  return `<div class="exchange"><label>交流学級 <select data-act="exchange" data-id="${s.id}" data-where="${where}" aria-label="${esc(s.name)}の交流学級">${option('own', `入れない(${home}のまま)`, now)}${plainClasses().filter(x => x.name !== home).map(x => option(x.id, `${x.name}に入れる`, now)).join('')}</select></label>${takesChips(`takes-${where}-${s.id}`, s.off, `data-act="takes" data-id="${s.id}" data-where="${where}"`)}</div>${s.off ? '<div class="note">授業を受けていない: 名簿に残し、得点・要確認・校務に貼る表から外します</div>' : ''}`;
+}
 function viewSupport() {
-  const list = data.classes.flatMap(c => c.students.filter(s => s.kr || s.off || isSupport(c)).map(s => ({ s, c })));
+  const list = data.classes.flatMap(c => c.students.filter(s => isSupportStudent(s, c)));
   if (!list.length) return '';
-  list.sort((a, b) => compareNames(homeOf(a.s), homeOf(b.s)) || Number(a.s.no) - Number(b.s.no));
-  return `<section id="support"><h2>特別支援学級の生徒の交流学級(${list.length}人)</h2>
-<p class="note">交流学級を選ぶと、その学級の最後に「交流」と付けて並び、一緒に得点と成績を付けられます。授業を受けていない生徒は、得点の表・要確認・人数・校務に貼る表から外れます。入れた得点は、選び直しても消えません。</p>
-<div class="scroll" style="max-height:50vh"><table><tr><th>所属</th><th>番号</th><th>氏名</th><th>成績を付ける学級</th></tr>
-${list.map(({ s, c }) => { const now = s.off ? 'off' : s.kr || !isSupport(c) ? c.id : 'own'; return `<tr><td>${esc(homeOf(s))}</td><td>${esc(s.no)}</td><td>${esc(s.name)}</td><td><select data-act="exchange" data-id="${s.id}" aria-label="${esc(s.name)}の成績を付ける学級">${option('own', '特別支援学級のまま', now)}${plainClasses().map(x => option(x.id, `${x.name} で交流`, now)).join('')}${option('off', OFF_LABEL, now)}</select></td></tr>`; }).join('')}</table></div></section>`;
+  list.sort((a, b) => compareNames(homeOf(a), homeOf(b)) || Number(a.no) - Number(b.no));
+  return `<section id="support">${fold('support', `特別支援学級の生徒をまとめて選ぶ(${list.length}人)`, '交流学級と、授業を受けているかを選びます。下の名簿の表でも1人ずつ選べます', `
+<p class="note">交流学級に入れると、その学級の最後に「交流」と付けて並び、一緒に得点と成績を付けられます。入れた得点は、選び直しても消えません。</p>
+<div class="scroll" style="max-height:50vh"><table class="ledger"><tr><th>所属</th><th>番号</th><th>氏名</th><th>交流学級と授業</th></tr>
+${list.map(s => `<tr><td>${esc(homeOf(s))}</td><td>${esc(s.no)}</td><td>${esc(s.name)}</td><td>${exchangeControls(s, 'all')}</td></tr>`).join('')}</table></div>`)}</section>`;
 }
 const homeOf = s => s.home || classOf(s).name;
-/* value は 'own'(特別支援学級のまま)、'off'(授業を受けていない)、交流学級の id */
+/* value は 'own'(特別支援学級のまま)か、交流学級の id。授業を受けているかと得点は変えない */
 function setExchange(s, value) {
   const from = classOf(s), home = homeOf(s), to = data.classes.find(c => c.id === value);
-  s.off = value === 'off'; s.kr = !!to;
+  s.kr = !!to;
   delete s.after;
   if (to) s.home = home; else delete s.home;
   from.students = from.students.filter(x => x !== s);
   const target = to || (from.name === home ? from : classNamed(home));
-  if (!to && !isSupport(target)) target.special = true;
+  if (target !== from && !to && !isSupport(target)) target.special = true;
   place(target.students, s);
   if (!from.students.length && !from.lessons) {
     data.classes = data.classes.filter(c => c !== from);
@@ -2571,8 +2584,9 @@ function setExchange(s, value) {
 const exchangeChanges = {
   exchange: el => {
     const s = findStudent(el.dataset.id); setExchange(s, el.value);
-    toast(s.off ? `${s.name}: 授業を受けていない生徒として、成績の対象から外しました。` : s.kr ? `${s.name}: ${classOf(s).name} に交流で入れました。` : `${s.name}: ${classOf(s).name} に戻しました。`);
-  }
+    toast(s.kr ? `${s.name}: ${classOf(s).name} に交流で入れました。` : `${s.name}: ${classOf(s).name} に戻しました。`);
+  },
+  takes: el => { findStudent(el.dataset.id).off = !el.value; }
 };
 
 /* 名簿のファイルを読み込む: 列の見分け、確かめる画面、取り込み */
@@ -2604,7 +2618,7 @@ const importColumns = () => [...Array(Math.max(...importState.rows.map(r => r.le
 /* 読み取った列の見本。上の段に、アプリがどの列と読んだかを出す */
 function importPreview() {
   const st = importState, header = importHeader(), indexes = importColumns();
-  const roles = [[st.grade, '学年'], [st.klass, '組'], [st.sid, '学籍番号'], [st.no, '出席番号'], [st.name, st.name2 >= 0 ? '姓' : '氏名'], [st.name2, '名'], [st.moved, '転出'], [st.exchange, '交流学級']];
+  const roles = [[st.grade, '学年'], [st.klass, '組'], [st.sid, '学籍番号'], [st.no, '出席番号'], [st.name, st.name2 >= 0 ? '姓' : '氏名'], [st.name2, '名'], [st.moved, '転出'], [st.exchange, '交流学級'], [st.takes, '交流学級の授業']];
   const roleOf = i => roles.filter(([n]) => n === i).map(x => x[1]).join('・');
   const roleRow = `<tr>${indexes.map(i => `<td class="role${roleOf(i) ? '' : ' none'}">${roleOf(i) || '使わない'}</td>`).join('')}</tr>`;
   const headRow = st.headerRow >= 0 ? `<tr>${indexes.map(i => `<td class="head">${esc(header[i] || '')}</td>`).join('')}</tr>` : '';
@@ -2664,8 +2678,11 @@ function supportRows(everyRow, pick, multi) {
   const places = uniq([...names, ...(data.isSample ? [] : plainClasses().map(c => c.name))]).sort(compareNames);
   for (const r of rows) {
     const v = cellAt(r.x.r, importState.exchange), k = splitClass('', v), to = classLabel(k, multi);
-    const preset = /受けていない|入れない/.test(v) ? 'off' : v && places.includes(to) && !(k.g && pick !== 'all' && k.g !== pick) ? 'to:' + to : r.lost ? '' : 'own';
+    /* ver 0.21 までの名簿の CSV では、交流学級の列に「授業を受けていない」と入っている */
+    const offText = /受けていない|入れない/, wasOff = offText.test(v);
+    const preset = wasOff ? 'own' : v && places.includes(to) && !(k.g && pick !== 'all' && k.g !== pick) ? 'to:' + to : r.lost ? '' : 'own';
     r.choice = importState.support[r.x.n] ?? preset;
+    r.off = importState.supportOff[r.x.n] ?? (wasOff || offText.test(cellAt(r.x.r, importState.takes)));
   }
   return { rows, places };
 }
@@ -2674,10 +2691,10 @@ function supportPicker() {
   if (!rows.length) return '';
   const left = fresh.filter(r => !r.choice), names = uniq(left.map(r => r.cname || '(組なし)'));
   return `<h3>特別支援学級などの生徒 ${rows.length}人</h3>
-${rows.length > fresh.length ? `<p class="note">前に取り込んだ ${rows.length - fresh.length}人は、今の学級のままです。変えるときは、取り込んだあとに「特別支援学級の生徒の交流学級」で選びます。</p>` : ''}
-${fresh.length ? `<p class="note">交流学級で授業を受けている生徒は、その学級を選びます。取り込んだあとでも変えられます。</p>
-<div class="scroll" style="max-height:40vh"><table id="supportPick"><tr><th>所属</th><th>番号</th><th>氏名</th><th>成績を付ける学級</th></tr>
-${fresh.map(r => `<tr><td>${esc(r.cname)}</td><td>${esc(cellAt(r.x.r, importState.no))}</td><td>${esc(r.x.name)}</td><td><select data-act="impSupport" data-n="${r.x.n}" aria-label="${esc(r.x.name)}の成績を付ける学級">${r.lost ? option('', '取り込まない(ほかの学年など)', r.choice) : ''}${option('own', '特別支援学級のまま', r.choice)}${places.map(p => option('to:' + p, `${p} で交流`, r.choice)).join('')}${option('off', OFF_LABEL, r.choice)}</select></td></tr>`).join('')}</table></div>` : ''}
+${rows.length > fresh.length ? `<p class="note">前に取り込んだ ${rows.length - fresh.length}人は、今の学級のままです。変えるときは、取り込んだあとに、名簿の表のその生徒の行で選びます。</p>` : ''}
+${fresh.length ? `<p class="note">生徒ごとに、交流学級と、そこで授業を受けているかを選びます。取り込んだあとでも、名簿の表で変えられます。</p>
+<div class="scroll" style="max-height:40vh"><table id="supportPick"><tr><th>所属</th><th>番号</th><th>氏名</th><th>交流学級と授業</th></tr>
+${fresh.map(r => `<tr><td>${esc(r.cname)}</td><td>${esc(cellAt(r.x.r, importState.no))}</td><td>${esc(r.x.name)}</td><td><select data-act="impSupport" data-n="${r.x.n}" aria-label="${esc(r.x.name)}の交流学級">${r.lost ? option('', '取り込まない(ほかの学年など)', r.choice) : ''}${option('own', `入れない(${r.cname || '組なし'}のまま)`, r.choice)}${places.map(p => option('to:' + p, `${p}に入れる`, r.choice)).join('')}</select>${r.choice ? takesChips(`impTakes-${r.x.n}`, r.off, `data-act="impTakes" data-n="${r.x.n}"`) : ''}</td></tr>`).join('')}</table></div>` : ''}
 ${left.length ? `<div class="alert bad">学年が分からない${left.length}人(${esc(names.join('、'))})は取り込みません。この学年の生徒は、上の表で学級を選んでください。</div>` : ''}`;
 }
 /* 名簿の行の学年('2' など)。分からなければ '' */
@@ -2724,7 +2741,8 @@ function guessColumns(st) {
   st.grade = find(/^(学年|年)$/, -1);
   st.moved = find(/^(転出|転出日|転出した日)$/, -1);
   st.exchange = find(/^(交流学級|交流学級名|交流クラス|交流先|交流|運用学級|運用学級名|運用組|運用クラス)$/, -1);
-  st.support = {}; /* 特別支援学級の生徒ごとに選んだ学級 */
+  st.takes = find(/^交流学級の授業$/, -1);
+  st.support = {}; st.supportOff = {}; /* 特別支援学級の生徒ごとに選んだ学級と、授業を受けていない印 */
 }
 function startImport(text) { startRows(parseTable(text)); }
 function startRows(rows) {
@@ -2800,9 +2818,10 @@ function groupImport({ body, multi, of }) {
       moves.push({ to: c.name, item: { ...item, no: s.no, kr: s.kr, home: cname, ...(s.sid ? { sid: s.sid } : {}) } });
       continue;
     }
-    const pick = of.has(x) && !of.get(x).known ? of.get(x).choice : '';
+    const fresh = of.has(x) && !of.get(x).known ? of.get(x) : null, pick = fresh ? fresh.choice : '';
+    if (fresh && fresh.off) item.off = true;
     if (pick.startsWith('to:')) moves.push({ to: pick.slice(3), item: { ...item, kr: true, home: cname } });
-    else groupOf(groups, cname).push(pick === 'off' ? { ...item, off: true } : item);
+    else groupOf(groups, cname).push(item);
   }
   return { groups, moves };
 }
@@ -2871,6 +2890,7 @@ const importChanges = {
   impClassName: el => { importState.className = el.value; return 'view'; },
   impPick: el => { importState.pick = el.value; return 'view'; },
   impSupport: el => { importState.support[el.dataset.n] = el.value; return 'view'; },
+  impTakes: el => { importState.supportOff[el.dataset.n] = !el.value; return 'view'; },
   impSubject: el => { importState.subject = el.value; return 'view'; }
 };
 const importClicks = {
@@ -3353,17 +3373,18 @@ const transferBlockList = (c, order) => transferBlocks(order.list).map((b, i) =>
   : `<div class="block"><button data-act="copyBlock" data-class="${c.id}" data-i="${i}">この区切りをコピー</button><span>${nameOfRow(b.list[0])} 〜 ${nameOfRow(b.list[b.list.length - 1])}(${b.list.length}行)</span></div>`)).join('');
 /* 交流の生徒の、校務での位置を選ぶ欄 */
 function transferGuests(c, order, apart) {
-  const guests = c.students.filter(s => s.kr && !isAway(s)), own = c.students.filter(s => !s.kr);
+  /* 授業を受けていない生徒も、校務の一覧に行があれば、その行を飛ばすために位置を選べるようにする */
+  const guests = c.students.filter(s => s.kr && !s.moved), idle = guests.filter(s => s.off && order.apart.includes(s)).length, own = c.students.filter(s => !s.kr);
   if (!guests.length) return '';
   const row = st => {
     const alone = order.apart.includes(st);
-    const copy = !alone ? '' : st.skip ? '<span class="tag skip">飛ばす</span>' : `<button data-act="copyGuest" data-id="${st.id}"${chosenColumns().length ? '' : ' disabled'}>この生徒をコピー</button>`;
-    return `<div class="block"><span>${nameOfRow(st)} <span class="note">${esc(st.home)}</span></span><label>校務での位置 <select data-act="guestAt" data-id="${st.id}">${option('', '別に貼る', alone ? '' : st.after)}${options([['last', 'いちばん最後'], ...own.map(s => [s.id, `${s.no} ${s.name} の次`])], st.after)}</select></label>${copy}</div>`;
+    const copy = !alone || st.off ? '' : st.skip ? '<span class="tag skip">飛ばす</span>' : `<button data-act="copyGuest" data-id="${st.id}"${chosenColumns().length ? '' : ' disabled'}>この生徒をコピー</button>`;
+    return `<div class="block"><span>${nameOfRow(st)} <span class="note">${esc(st.home)}</span></span><label>校務での位置 <select data-act="guestAt" data-id="${st.id}">${option('', st.off ? '校務の一覧にいない' : '別に貼る', alone ? '' : st.after)}${options([['last', 'いちばん最後'], ...own.map(s => [s.id, `${s.no} ${s.name} の次`])], st.after)}</select></label>${copy}</div>`;
   };
   return `<div class="guests"><h3>交流の生徒 ${guests.length}人</h3>
 <p class="note">校務のこの学級の一覧に交流の生徒も並んでいるときは、その位置を選びます。上のコピーに、同じ順番で入ります。並んでいないときは「別に貼る」のままにして、その生徒の画面に1人ずつ貼ります。</p>
 ${guests.map(row).join('')}
-${apart.length ? `<div class="alert bad">「別に貼る」の ${apart.length}人は、上のコピーに入っていません。校務の一覧の途中にこの生徒の行があると、まとめて貼ったとき、以降の生徒に別の人の成績が入ります。</div>` : ''}</div>`;
+${apart.length ? `<div class="alert bad">「別に貼る」の ${apart.length}人は、上のコピーに入っていません。校務の一覧の途中にこの生徒の行があると、まとめて貼ったとき、以降の生徒に別の人の成績が入ります。</div>` : ''}${idle ? `<p class="note">授業を受けていない生徒は、コピーに入りません。校務のこの学級の一覧に行があるときだけ、位置を選んでください。その行を飛ばして貼れるように区切ります。</p>` : ''}</div>`;
 }
 /* 貼る順に並べた表。「別に貼る」生徒は最後に出す */
 function transferTable(sent, apart) {
@@ -3392,7 +3413,7 @@ ${viewVerify(c)}</section>
 `;
 }
 const hasExchange = () => allStudents(data).some(s => s.kr || s.off);
-const exchangeText = s => (s.off ? '授業を受けていない' : s.kr ? `所属 ${s.home}` : '');
+const exchangeText = s => [s.kr ? `所属 ${s.home}` : '', s.off ? '授業を受けていない' : ''].filter(Boolean).join('・');
 const hasMoved = () => allStudents(data).some(s => s.moved);
 /* 手で直した所の説明(「知識・技能: B→A」) */
 function fixedText(r) {
@@ -3695,9 +3716,12 @@ function scoreChanged(el) {
 function renderKeepingFocus() {
   const a = document.activeElement, key = a && a.dataset && a.dataset.act;
   const score = a && a.classList.contains('score') ? `input.score[data-id="${a.dataset.id}"][data-item="${a.dataset.item}"]` : '';
-  const same = key ? [...document.querySelectorAll(`[data-act="${key}"]`)].indexOf(a) : -1;
+  const all = () => [...document.querySelectorAll(`[data-act="${key}"]`)];
+  const same = key ? all().indexOf(a) : -1;
+  /* 生徒が別の学級へ動いて並びが変わったときは、位置ではなく同じ生徒の欄を選ぶ */
+  const twin = e => e.dataset.id && e.dataset.id === a.dataset.id && e.dataset.key === a.dataset.key && e.dataset.where === a.dataset.where && (e.type !== 'radio' || e.value === a.value);
   render();
-  if (same >= 0) { const n = document.querySelectorAll(`[data-act="${key}"]`)[same]; if (n) n.focus(); }
+  if (same >= 0) { const n = all().find(twin) || all()[same]; if (n) n.focus(); }
   if (score && $(score)) $(score).focus();
 }
 document.addEventListener('change', e => {

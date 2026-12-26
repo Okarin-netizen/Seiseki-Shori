@@ -64,17 +64,18 @@ const transferBlockList = (c, order) => transferBlocks(order.list).map((b, i) =>
   : `<div class="block"><button data-act="copyBlock" data-class="${c.id}" data-i="${i}">この区切りをコピー</button><span>${nameOfRow(b.list[0])} 〜 ${nameOfRow(b.list[b.list.length - 1])}(${b.list.length}行)</span></div>`)).join('');
 /* 交流の生徒の、校務での位置を選ぶ欄 */
 function transferGuests(c, order, apart) {
-  const guests = c.students.filter(s => s.kr && !isAway(s)), own = c.students.filter(s => !s.kr);
+  /* 授業を受けていない生徒も、校務の一覧に行があれば、その行を飛ばすために位置を選べるようにする */
+  const guests = c.students.filter(s => s.kr && !s.moved), idle = guests.filter(s => s.off && order.apart.includes(s)).length, own = c.students.filter(s => !s.kr);
   if (!guests.length) return '';
   const row = st => {
     const alone = order.apart.includes(st);
-    const copy = !alone ? '' : st.skip ? '<span class="tag skip">飛ばす</span>' : `<button data-act="copyGuest" data-id="${st.id}"${chosenColumns().length ? '' : ' disabled'}>この生徒をコピー</button>`;
-    return `<div class="block"><span>${nameOfRow(st)} <span class="note">${esc(st.home)}</span></span><label>校務での位置 <select data-act="guestAt" data-id="${st.id}">${option('', '別に貼る', alone ? '' : st.after)}${options([['last', 'いちばん最後'], ...own.map(s => [s.id, `${s.no} ${s.name} の次`])], st.after)}</select></label>${copy}</div>`;
+    const copy = !alone || st.off ? '' : st.skip ? '<span class="tag skip">飛ばす</span>' : `<button data-act="copyGuest" data-id="${st.id}"${chosenColumns().length ? '' : ' disabled'}>この生徒をコピー</button>`;
+    return `<div class="block"><span>${nameOfRow(st)} <span class="note">${esc(st.home)}</span></span><label>校務での位置 <select data-act="guestAt" data-id="${st.id}">${option('', st.off ? '校務の一覧にいない' : '別に貼る', alone ? '' : st.after)}${options([['last', 'いちばん最後'], ...own.map(s => [s.id, `${s.no} ${s.name} の次`])], st.after)}</select></label>${copy}</div>`;
   };
   return `<div class="guests"><h3>交流の生徒 ${guests.length}人</h3>
 <p class="note">校務のこの学級の一覧に交流の生徒も並んでいるときは、その位置を選びます。上のコピーに、同じ順番で入ります。並んでいないときは「別に貼る」のままにして、その生徒の画面に1人ずつ貼ります。</p>
 ${guests.map(row).join('')}
-${apart.length ? `<div class="alert bad">「別に貼る」の ${apart.length}人は、上のコピーに入っていません。校務の一覧の途中にこの生徒の行があると、まとめて貼ったとき、以降の生徒に別の人の成績が入ります。</div>` : ''}</div>`;
+${apart.length ? `<div class="alert bad">「別に貼る」の ${apart.length}人は、上のコピーに入っていません。校務の一覧の途中にこの生徒の行があると、まとめて貼ったとき、以降の生徒に別の人の成績が入ります。</div>` : ''}${idle ? `<p class="note">授業を受けていない生徒は、コピーに入りません。校務のこの学級の一覧に行があるときだけ、位置を選んでください。その行を飛ばして貼れるように区切ります。</p>` : ''}</div>`;
 }
 /* 貼る順に並べた表。「別に貼る」生徒は最後に出す */
 function transferTable(sent, apart) {
@@ -103,7 +104,7 @@ ${viewVerify(c)}</section>
 `;
 }
 const hasExchange = () => allStudents(data).some(s => s.kr || s.off);
-const exchangeText = s => (s.off ? '授業を受けていない' : s.kr ? `所属 ${s.home}` : '');
+const exchangeText = s => [s.kr ? `所属 ${s.home}` : '', s.off ? '授業を受けていない' : ''].filter(Boolean).join('・');
 const hasMoved = () => allStudents(data).some(s => s.moved);
 /* 手で直した所の説明(「知識・技能: B→A」) */
 function fixedText(r) {
