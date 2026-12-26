@@ -51,6 +51,8 @@ label{margin-right:10px;white-space:nowrap}
 header{background:var(--cover);color:#fff;position:sticky;top:0;z-index:5;padding:6px 20px 0}
 .title{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;background:var(--paper);color:var(--ink);padding:6px 6px 6px 14px;outline:1px solid var(--rule2);outline-offset:-3px;margin-right:12px}
 .title input,.title select{border:0;border-bottom:1px solid var(--field);border-radius:0;background:transparent;padding:0 4px;height:23px;font-weight:700}
+/* 欄を開いている間は、字の幅が広いパソコンでも1行に収まるように、版の表記を隠す(下にも出ている) */
+.title:has(#titleForm:not([hidden])) h1 .note{display:none}
 #titleText{margin:0 8px 0 4px}#titleText .note{font-weight:400}.title .link{font-size:13px;margin-right:8px;white-space:nowrap}
 .title label{color:var(--sub);font-size:12px}.title input,.title select{color:var(--ink);font-size:14px}
 header>.bar>label{margin-right:4px}header>.bar>label select{color:var(--ink);border-color:#fff;font-weight:700}
