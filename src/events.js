@@ -78,9 +78,12 @@ function scoreChanged(el) {
 function renderKeepingFocus() {
   const a = document.activeElement, key = a && a.dataset && a.dataset.act;
   const score = a && a.classList.contains('score') ? `input.score[data-id="${a.dataset.id}"][data-item="${a.dataset.item}"]` : '';
-  const same = key ? [...document.querySelectorAll(`[data-act="${key}"]`)].indexOf(a) : -1;
+  const all = () => [...document.querySelectorAll(`[data-act="${key}"]`)];
+  const same = key ? all().indexOf(a) : -1;
+  /* 生徒が別の学級へ動いて並びが変わったときは、位置ではなく同じ生徒の欄を選ぶ */
+  const twin = e => e.dataset.id && e.dataset.id === a.dataset.id && e.dataset.key === a.dataset.key && e.dataset.where === a.dataset.where && (e.type !== 'radio' || e.value === a.value);
   render();
-  if (same >= 0) { const n = document.querySelectorAll(`[data-act="${key}"]`)[same]; if (n) n.focus(); }
+  if (same >= 0) { const n = all().find(twin) || all()[same]; if (n) n.focus(); }
   if (score && $(score)) $(score).focus();
 }
 document.addEventListener('change', e => {

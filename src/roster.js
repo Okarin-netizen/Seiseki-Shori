@@ -3,8 +3,8 @@ const HOWTO = `<details><summary>よくある場面での操作(保留・飛ば�
 <tr><th>場面</th><th>操作</th></tr>
 <tr><td>長欠でほとんど受けていない</td><td>判定を「保留」にする。得点の入力は不要</td></tr>
 <tr><td>長欠だが一部は受けている</td><td>受けていない項目を、まとめて「免」にする</td></tr>
-<tr><td>特別支援の生徒が、交流学級で授業を受けている</td><td>「1 名簿」で交流学級を選ぶ。その学級の生徒と一緒に成績を付けられる</td></tr>
-<tr><td>特別支援の生徒が、交流学級で授業を受けていない</td><td>「1 名簿」で「授業を受けていない」を選ぶ。成績の対象から外れる</td></tr>
+<tr><td>特別支援の生徒が、交流学級で授業を受けている</td><td>「1 名簿」の生徒の行で、交流学級を選ぶ。その学級の生徒と一緒に成績を付けられる</td></tr>
+<tr><td>特別支援の生徒が、交流学級で授業を受けていない</td><td>「1 名簿」の生徒の行で、授業を「受けていない」にする。交流学級の名簿に残したまま、成績の対象から外れる</td></tr>
 <tr><td>特別支援で、校務には入力しない</td><td>転記を「飛ばす」にする。基準と判定は同じ</td></tr>
 <tr><td>出席数が気になる</td><td>「気になる」を「あり」にしてメモを書く</td></tr>
 <tr><td>1回だけ欠席した</td><td>そのセルに「免」と入れる</td></tr></table></details>`;
@@ -13,19 +13,23 @@ const FLAG_NOTES = { hold: () => `保留: ${periodLabel(period)}の評価を自�
 const flagOn = (s, key) => (key === 'hold' ? stateOf(s).hold : s[key]);
 const flagNotes = s => Object.keys(FLAG_NOTES).filter(k => flagOn(s, k)).map(k => `<div class="note">${FLAG_NOTES[k]()}</div>`).join('');
 function viewRoster() {
-  const c = cls();
-  const students = viewStudents();
+  const c = cls(), here = viewStudents();
+  /* 特別支援学級の名簿には、ここから交流学級に入れた生徒も続けて出す。続けて選べるように */
+  const guests = c && isSupport(c) ? allStudents(data).filter(s => s.kr && s.home === c.name) : [], students = [...here, ...guests];
   const classList = `<datalist id="classNames">${data.classes.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>`;
   const row = s => s.id === editId
     ? `<tr class="editing">${classCell(s)}<td><input id="edSid" value="${esc(s.sid)}" size="6" aria-label="学籍番号"></td><td><input id="edNo" value="${esc(s.no)}" size="4" aria-label="番号"></td><td><input id="edName" value="${esc(s.name)}" size="14" aria-label="氏名"></td><td colspan="2">組 <input id="edClass" list="classNames" value="${esc(classOf(s).name)}" size="8"></td><td class="acts"><button class="primary" data-act="stSave" data-id="${s.id}">保存</button> <button data-act="stCancel">やめる</button></td></tr>`
-    : `<tr>${classCell(s)}<td>${esc(s.sid)}</td><td>${esc(noOf(s))}</td><td>${esc(s.name)}${isAway(s) ? ` <span class="tag skip">${awayText(s)}</span>` : ''}${s.kr ? ` <span class="note">${esc(s.home)}</span>` : ''}</td><td>${settingSelects(s)}${movedChip(s)}${flagNotes(s)}</td><td><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" size="24"></td><td class="acts"><button data-act="stEdit" data-id="${s.id}">直す</button> <button class="danger" data-act="stDel" data-id="${s.id}">消す</button></td></tr>`;
-  const moved = students.filter(s => s.moved).length;
-  const table = students.length || c ? `<section><h2>${esc(viewName())}の生徒(${students.length}人${moved ? `・うち転出 ${moved}人` : ''})</h2>
+    : `<tr>${classCell(s)}<td>${esc(s.sid)}</td><td>${esc(noOf(s))}</td><td>${esc(s.name)}${isAway(s) ? ` <span class="tag skip">${awayText(s)}</span>` : ''}${s.kr ? ` <span class="note">${esc(s.home)}</span>` : ''}</td><td>${settingSelects(s)}${movedChip(s)}${flagNotes(s)}${isSupportStudent(s) ? exchangeControls(s, 'row') : ''}</td><td><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" size="24"></td><td class="acts"><button data-act="stEdit" data-id="${s.id}">直す</button> <button class="danger" data-act="stDel" data-id="${s.id}">消す</button></td></tr>`;
+  const moved = here.filter(s => s.moved).length;
+  /* 「1組」のような名前でない学級は、特別支援学級かどうかを表の上で聞く */
+  const special = c ? `<label><input type="checkbox" data-act="special"${isSupport(c) ? ' checked' : ''}> この学級は特別支援学級(生徒ごとに交流学級を選べます)</label>` : '', ask = c && !/^(\d年)?\d+組$/.test(c.name);
+  const table = students.length || c ? `<section><h2>${esc(viewName())}の生徒(${here.length}人${moved ? `・うち転出 ${moved}人` : ''}${guests.length ? `、ほかに交流学級に入れた生徒 ${guests.length}人` : ''})</h2>
+${ask ? `<p>${special}</p>` : ''}
 <div class="scroll"><table class="ledger"><tr>${classHead()}<th>学籍番号</th><th>番号</th><th>氏名</th><th>この生徒の扱い(押すと切り替え)</th><th>メモ</th><th></th></tr>
 ${students.map(row).join('')}
 </table></div>
 <p class="addrow"><b>1人足す(転入など)</b> <label>学籍番号 <input id="addSid" size="6"></label> <label>番号 <input id="addNo" size="4"></label> <label>氏名 <input id="addName" size="14"></label> <label>組 <input id="addClass" list="classNames" value="${esc(c ? c.name : '')}" size="8"></label> <button data-act="stAdd">足す</button></p>${classList}
-<p><button data-act="rosterSave">名簿を CSV で保存(ほかの先生に配る)</button>${c ? ' <button data-act="classRename">クラス名を変える</button> <button class="danger" data-act="classDel">このクラスを削除</button>' + ` <label><input type="checkbox" data-act="special"${isSupport(c) ? ' checked' : ''}> この学級は特別支援学級</label>` : ''}</p></section>` : '';
+<p><button data-act="rosterSave">名簿を CSV で保存(ほかの先生に配る)</button>${c ? ' <button data-act="classRename">クラス名を変える</button> <button class="danger" data-act="classDel">このクラスを削除</button>' + (ask ? '' : ' ' + special) : ''}</p></section>` : '';
   const mixed = data.grade !== '複数学年' && wholes().length > 1 ? '<div class="alert">このデータには2つ以上の学年が入っています。「全体」は学年ごとに分けて出しますが、評価項目はすべての学年で共通です。学年ごとに別のテストを入れるときは、「データと控え」の「別の学年・教科のデータを作る」を押してから名簿を読み込み、取り込む学年を選んでください。</div>' : '';
   if (importState) return viewImport() + table;
   const start = !data.classes.length;
@@ -66,10 +70,10 @@ function studentInput(prefix, self) {
   return { sid, no, name, cname };
 }
 function buildRosterCsv() {
-  /* 交流の生徒は所属の学級で書き、交流学級の列に今の学級を入れる(読み込むと元どおりになる) */
+  /* 交流の生徒は所属の学級で書き、交流学級の列に今の学級、その隣に授業を受けているかを入れる(読み込むと元どおりになる) */
   const any = allStudents(data).some(s => s.kr || s.off);
-  const rows = [['学籍番号', '組', '番号', '氏名', '転出', ...(any ? ['交流学級'] : [])]];
-  for (const c of data.classes) for (const s of c.students) rows.push([s.sid, s.kr ? s.home : c.name, s.no, s.name, s.moved ? '転出' : '', ...(any ? [s.off ? '授業を受けていない' : s.kr ? c.name : ''] : [])]);
+  const rows = [['学籍番号', '組', '番号', '氏名', '転出', ...(any ? ['交流学級', '交流学級の授業'] : [])]];
+  for (const c of data.classes) for (const s of c.students) rows.push([s.sid, s.kr ? s.home : c.name, s.no, s.name, s.moved ? '転出' : '', ...(any ? [s.kr ? c.name : '', s.off ? '受けていない' : ''] : [])]);
   return toCsv(rows);
 }
 
@@ -99,7 +103,6 @@ const rosterClicks = {
         if (s.home === to.name) delete s.home;
         /* 特別支援学級からほかの学級へ移したら、交流の生徒として扱う */
         s.kr = !!s.home && !isSupport(to) && (s.kr || isSupport(from)); delete s.after;
-        if (!isSupport(to)) s.off = false;
         if (!from.students.length && !from.lessons) data.classes = data.classes.filter(c => c !== from);
         if (!isAll()) classId = to.id;
       }
