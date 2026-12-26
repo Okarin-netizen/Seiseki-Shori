@@ -12,13 +12,25 @@ const HOWTO = `<details><summary>よくある場面での操作(保留・飛ば�
 const FLAG_NOTES = { hold: () => `保留: ${periodLabel(period)}の評価を自動で出しません`, skip: () => '飛ばす: 校務に貼る表から外します', flag: () => '気になる: 「3 要確認」に出します', moved: () => '転出: 名簿に残し、要確認と校務に貼る表から外します' };
 const flagOn = (s, key) => (key === 'hold' ? stateOf(s).hold : s[key]);
 const flagNotes = s => Object.keys(FLAG_NOTES).filter(k => flagOn(s, k)).map(k => `<div class="note">${FLAG_NOTES[k]()}</div>`).join('');
+/* 直す欄(ed)と足す欄(add)の今の中身。打ちかけの字がなければ、初めの値 */
+const className = raw => { const t = raw.normalize('NFKC').trim(); return /^\d+$/.test(t) ? `${Number(t)}組` : t; };
+function fieldText(prefix, key) {
+  const now = typed[prefix + key];
+  if (now !== undefined) return now;
+  if (prefix === 'ed') { const s = findStudent(editId); return { Sid: s.sid, No: s.no, Name: s.name, Class: classOf(s).name }[key]; }
+  if (key === 'Class') return cls() ? cls().name : '';
+  if (key !== 'No') return '';
+  const c = data.classes.find(x => x.name === className(fieldText('add', 'Class')));
+  return c ? nextNo(c.students) : '';
+}
+const clearTyped = prefix => { for (const k of Object.keys(typed)) if (k.startsWith(prefix)) delete typed[k]; };
 function viewRoster() {
   const c = cls(), here = viewStudents();
   /* 特別支援学級の名簿には、ここから交流学級に入れた生徒も続けて出す。続けて選べるように */
   const guests = c && isSupport(c) ? allStudents(data).filter(s => s.kr && s.home === c.name) : [], students = [...here, ...guests];
   const classList = `<datalist id="classNames">${data.classes.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>`;
   const row = s => s.id === editId
-    ? `<tr class="editing">${classCell(s)}<td><input id="edSid" value="${esc(s.sid)}" size="6" aria-label="学籍番号"></td><td><input id="edNo" value="${esc(s.no)}" size="4" aria-label="番号"></td><td><input id="edName" value="${esc(s.name)}" size="14" aria-label="氏名"></td><td colspan="2">組 <input id="edClass" list="classNames" value="${esc(classOf(s).name)}" size="8"></td><td class="acts"><button class="primary" data-act="stSave" data-id="${s.id}">保存</button> <button data-act="stCancel">やめる</button></td></tr>`
+    ? `<tr class="editing">${classCell(s)}<td><input id="edSid" value="${esc(fieldText('ed', 'Sid'))}" size="6" aria-label="学籍番号"></td><td><input id="edNo" value="${esc(fieldText('ed', 'No'))}" size="4" aria-label="番号"></td><td><input id="edName" value="${esc(fieldText('ed', 'Name'))}" size="14" aria-label="氏名"></td><td colspan="2">組 <input id="edClass" list="classNames" value="${esc(fieldText('ed', 'Class'))}" size="8"></td><td class="acts"><button class="primary" data-act="stSave" data-id="${s.id}">保存</button> <button data-act="stCancel">やめる</button></td></tr>`
     : `<tr>${classCell(s)}<td>${esc(s.sid)}</td><td>${esc(noOf(s))}</td><td>${esc(s.name)}${isAway(s) ? ` <span class="tag skip">${awayText(s)}</span>` : ''}${s.kr ? ` <span class="note">${esc(s.home)}</span>` : ''}</td><td>${settingSelects(s)}${movedChip(s)}${flagNotes(s)}${isSupportStudent(s) ? exchangeControls(s, 'row') : ''}</td><td><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" size="24"></td><td class="acts"><button data-act="stEdit" data-id="${s.id}">直す</button> <button class="danger" data-act="stDel" data-id="${s.id}">消す</button></td></tr>`;
   const moved = here.filter(s => s.moved).length;
   /* 「1組」のような名前でない学級は、特別支援学級かどうかを表の上で聞く */
@@ -28,7 +40,7 @@ ${ask ? `<p>${special}</p>` : ''}
 <div class="scroll"><table class="ledger"><tr>${classHead()}<th>学籍番号</th><th>番号</th><th>氏名</th><th>この生徒の扱い(押すと切り替え)</th><th>メモ</th><th></th></tr>
 ${students.map(row).join('')}
 </table></div>
-<p class="addrow"><b>1人足す(転入など)</b> <label>学籍番号 <input id="addSid" size="6"></label> <label>番号 <input id="addNo" size="4"></label> <label>氏名 <input id="addName" size="14"></label> <label>組 <input id="addClass" list="classNames" value="${esc(c ? c.name : '')}" size="8"></label> <button data-act="stAdd">足す</button></p>${classList}
+<p class="addrow"><b>1人足す(転入など)</b> <label>学籍番号 <input id="addSid" value="${esc(fieldText('add', 'Sid'))}" size="6" placeholder="自動"></label> <label>番号 <input id="addNo" value="${esc(fieldText('add', 'No'))}" size="4"></label> <label>氏名 <input id="addName" value="${esc(fieldText('add', 'Name'))}" size="14"></label> <label>組 <input id="addClass" list="classNames" value="${esc(fieldText('add', 'Class'))}" size="8"></label> <button data-act="stAdd">足す</button></p>${classList}
 <p><button data-act="rosterSave">名簿を CSV で保存(ほかの先生に配る)</button>${c ? ' <button data-act="classRename">クラス名を変える</button> <button class="danger" data-act="classDel">このクラスを削除</button>' + (ask ? '' : ' ' + special) : ''}</p></section>` : '';
   const mixed = data.grade !== '複数学年' && wholes().length > 1 ? '<div class="alert">このデータには2つ以上の学年が入っています。「全体」は学年ごとに分けて出しますが、評価項目はすべての学年で共通です。学年ごとに別のテストを入れるときは、「データと控え」の「別の学年・教科のデータを作る」を押してから名簿を読み込み、取り込む学年を選んでください。</div>' : '';
   if (importState) return viewImport() + table;
@@ -45,7 +57,8 @@ const settingSelects = s => [['hold', '保留'], ['skip', '飛ばす'], ['flag',
 
 /* 番号の順の位置に入れる(番号が数字でなければ最後)。交流の生徒は、ほかの生徒の後ろに並べる */
 function place(list, student) {
-  const i = list.findIndex(x => (!!x.kr === !!student.kr ? Number(x.no) > Number(student.no) : x.kr));
+  const no = Number(student.no) || Infinity;
+  const i = list.findIndex(x => (!!x.kr === !!student.kr ? Number(x.no) > no : x.kr));
   list.splice(i < 0 ? list.length : i, 0, student);
 }
 function classNamed(name) {
@@ -55,19 +68,38 @@ function classNamed(name) {
 }
 /* 「直す」「1人足す」の入力。おかしいときは知らせて null */
 function studentInput(prefix, self) {
-  const no = $(`#${prefix}No`).value.normalize('NFKC').trim();
-  const name = $(`#${prefix}Name`).value.trim();
-  const raw = $(`#${prefix}Class`).value.normalize('NFKC').trim();
-  const cname = /^\d+$/.test(raw) ? `${Number(raw)}組` : raw;
+  const no = fieldText(prefix, 'No').normalize('NFKC').trim(), name = fieldText(prefix, 'Name').trim(), cname = className(fieldText(prefix, 'Class'));
   if (!name) { toast('氏名を入れてください。'); return null; }
   if (!cname) { toast('組を入れてください。'); return null; }
   const c = data.classes.find(x => x.name === cname);
   const same = no && c && c.students.find(s => s !== self && s.no === no && !s.kr && !(self && self.kr));
   if (same && !confirm(`${cname}には番号 ${no}の生徒がいます(${same.name})。同じ番号のまま入れますか?`)) return null;
-  const sid = $(`#${prefix}Sid`).value.normalize('NFKC').trim();
+  const sid = fieldText(prefix, 'Sid').normalize('NFKC').trim();
   const other = sid && allStudents(data).find(s => s !== self && s.sid === sid);
   if (other) { toast(`学籍番号 ${sid} は ${other.name} が使っています。`); return null; }
   return { sid, no, name, cname };
+}
+/* 直しかけの生徒の行を、名簿に入れる。入れられないときは false */
+function saveEdit() {
+  const s = findStudent(editId), v = studentInput('ed', s);
+  if (!v) return false;
+  const from = classOf(s), moveTo = v.cname !== from.name, renumber = v.no !== s.no;
+  s.name = v.name; s.no = v.no; s.sid = v.sid;
+  if (moveTo || renumber) {
+    from.students = from.students.filter(x => x !== s);
+    const to = classNamed(v.cname);
+    if (moveTo) {
+      s.home = s.home || from.name;
+      if (s.home === to.name) delete s.home;
+      /* 特別支援学級からほかの学級へ移したら、交流の生徒として扱う */
+      s.kr = !!s.home && !isSupport(to) && (s.kr || isSupport(from)); delete s.after;
+      if (!from.students.length && !from.lessons) data.classes = data.classes.filter(c => c !== from);
+      if (!isAll()) classId = to.id;
+    }
+    place(to.students, s);
+  }
+  editId = null; clearTyped('ed'); changed();
+  return true;
 }
 function buildRosterCsv() {
   /* 交流の生徒は所属の学級で書き、交流学級の列に今の学級、その隣に授業を受けているかを入れる(読み込むと元どおりになる) */
@@ -88,28 +120,18 @@ const rosterChanges = {
 };
 const rosterClicks = {
   rosterPick: () => { $('#rosterFile').click(); return false; },
-  stEdit: el => { editId = el.dataset.id; },
-  stCancel: () => { editId = null; },
-  stSave: el => {
-    const s = findStudent(el.dataset.id), v = studentInput('ed', s);
-    if (!v) return false;
-    const from = classOf(s), moveTo = v.cname !== from.name, renumber = v.no !== s.no;
-    s.name = v.name; s.no = v.no; s.sid = v.sid;
-    if (moveTo || renumber) {
-      from.students = from.students.filter(x => x !== s);
-      const to = classNamed(v.cname);
-      if (moveTo) {
-        s.home = s.home || from.name;
-        if (s.home === to.name) delete s.home;
-        /* 特別支援学級からほかの学級へ移したら、交流の生徒として扱う */
-        s.kr = !!s.home && !isSupport(to) && (s.kr || isSupport(from)); delete s.after;
-        if (!from.students.length && !from.lessons) data.classes = data.classes.filter(c => c !== from);
-        if (!isAll()) classId = to.id;
-      }
-      place(to.students, s);
+  stEdit: el => {
+    /* 直しかけの生徒がいれば、先に保存する。保存できないときは、その生徒の行を見せる */
+    const s = findStudent(editId), changing = s && ['Sid', 'No', 'Name', 'Class'].some(k => fieldText('ed', k) !== { Sid: s.sid, No: s.no, Name: s.name, Class: classOf(s).name }[k]);
+    if (changing) {
+      const view = classId;
+      if (!saveEdit()) { if (!isAll()) classId = classOf(s).id; return; }
+      classId = view; toast(`${s.name}の直しを保存しました。`);
     }
-    editId = null; changed();
+    clearTyped('ed'); editId = el.dataset.id;
   },
+  stCancel: () => { editId = null; clearTyped('ed'); },
+  stSave: () => saveEdit(),
   stDel: el => {
     const s = findStudent(el.dataset.id), c = classOf(s);
     if (!confirm(`${c.name} ${s.no} ${s.name} を名簿から消しますか?得点・出欠・設定も消えます(直後の「元に戻す」か「データと控え」で戻せます)。転出した生徒は「転出」を使うと残せます。`)) return false;
@@ -118,8 +140,11 @@ const rosterClicks = {
   stAdd: () => {
     const v = studentInput('add');
     if (!v) return false;
-    const c = classNamed(v.cname);
-    place(c.students, Object.assign(newStudent(v.no, v.name), { sid: v.sid }));
+    const c = classNamed(v.cname), auto = nextSid(c.students, gradeOfClass(c.name) || data.grade[0], c.name.replace(/^\d年/, ''), v.no);
+    /* 学籍番号が空なら、同じ組の生徒と同じ作り方で付ける。もう使われていれば空のまま */
+    const sid = v.sid || (allStudents(data).some(s => s.sid === auto) ? '' : auto);
+    place(c.students, Object.assign(newStudent(v.no, v.name), { sid }));
+    clearTyped('add');
     if (!isAll()) classId = c.id;
     changed(); toast(`${c.name} ${v.no} ${v.name} を足しました。`);
   },
