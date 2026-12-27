@@ -259,10 +259,13 @@ function decodeBytes(buf) {
   catch (e) { return new TextDecoder('shift_jis').decode(buf); }
 }
 
-/* 名簿の引き継ぎ。番号と氏名の両方、次に氏名だけ(同姓同名がないとき)で対応づける */
-function matchRoster(oldList, incoming) {
-  const used = new Set();
+/* 名簿の引き継ぎ。番号と氏名の両方、次に氏名だけ(同姓同名がないとき)で対応づける。
+   renamed は、氏名が変わった同じ生徒だと先生が答えた組(新しい行 → 今の生徒)で、いちばん先に使う */
+function matchRoster(oldList, incoming, renamed = new Map()) {
+  const used = new Set(incoming.map(n => renamed.get(n)).filter(o => oldList.includes(o)));
   const result = incoming.map(n => {
+    const sure = renamed.get(n);
+    if (used.has(sure)) return { incoming: n, old: sure };
     const hit = oldList.find(o => !used.has(o) && plainText(o.no) === plainText(n.no) && plainText(o.name) === plainText(n.name));
     if (hit) used.add(hit);
     return { incoming: n, old: hit || null };
@@ -312,6 +315,15 @@ function noFromSid(sid, grade, klass) {
   const n = Number(String(sid).slice(-2));
   return n && [false, true].some(wide => makeSid(grade, klass, n, wide) === sid) ? String(n) : '';
 }
+
+/* 1人足すときの学籍番号。同じ組の生徒の番号が、学年・組・番号からできているときだけ作る(違えば '') */
+function nextSid(students, grade, klass, no) {
+  const known = students.filter(s => s.sid && !s.kr);
+  const wide = [false, true].find(w => known.filter(s => makeSid(grade, klass, s.no, w) === s.sid).length * 2 > known.length);
+  return wide === undefined ? '' : makeSid(grade, klass, no, wide);
+}
+/* 1人足すときの番号。いちばん大きい番号の次 */
+const nextNo = students => { const list = students.filter(s => !s.kr).map(s => Number(s.no)).filter(n => n > 0); return list.length ? String(Math.max(...list) + 1) : ''; };
 
 /* 成績を付けない生徒(転出・交流学級で授業を受けていない)と、転記の表に入れない生徒(飛ばすも含む) */
 const isAway = student => !!(student.moved || student.off);
@@ -467,6 +479,8 @@ function matchScores(rows, people) {
   const out = rows.map(row => {
     const sid = plainText(row.sid);
     let hit = sid ? people.filter(p => plainText(p.s.sid) === sid) : [];
+    /* 名簿に残した転出の生徒と、その番号を引き継いだ生徒がいるときは、今いる生徒に結ぶ */
+    if (hit.length > 1 && hit.some(p => !p.s.moved)) hit = hit.filter(p => !p.s.moved);
     if (!hit.length && row.no && row.name) {
       const names = [classLabel(row.cls, false), classLabel(row.cls, true)];
       hit = people.filter(p => !(sid && p.s.sid) && plainText(p.s.no) === plainText(row.no) && plainText(p.s.name) === plainText(row.name) && (!row.cls.k || names.includes(p.cname)));
