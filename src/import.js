@@ -31,7 +31,9 @@ function importPreview() {
   const roleOf = i => roles.filter(([n]) => n === i).map(x => x[1]).join('・');
   const roleRow = `<tr>${indexes.map(i => `<td class="role${roleOf(i) ? '' : ' none'}">${roleOf(i) || '使わない'}</td>`).join('')}</tr>`;
   const headRow = st.headerRow >= 0 ? `<tr>${indexes.map(i => `<td class="head">${esc(header[i] || '')}</td>`).join('')}</tr>` : '';
-  const body = st.rows.slice(st.headerRow + 1, st.headerRow + 1 + PREVIEW_ROWS).map(r => `<tr>${indexes.map(i => `<td>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('');
+  /* 学年を選んだら、取り込む学年の生徒を出す */
+  const pick = pickedGrade(gradesIn(importBody())), picked = pick && pick !== 'all' ? importRows().body.map(x => x.r) : [];
+  const body = (picked.length ? picked : st.rows.slice(st.headerRow + 1)).slice(0, PREVIEW_ROWS).map(r => `<tr>${indexes.map(i => `<td>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('');
   return `<div class="scroll" style="max-height:230px"><table id="impTable">${roleRow}${headRow}${body}</table></div>`;
 }
 /* 列の選び方を直す欄 */

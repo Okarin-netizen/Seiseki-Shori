@@ -256,7 +256,7 @@ function viewMerge() {
   return `<section id="merge"><h2>先生ごとのファイルを1つにまとめる</h2>
 <p class="note">まだ何も入れていません。今のデータ(${esc(dataTitle() || '名前なし')})に、下の内容を足します。片方だけに入っている点は、入っている方を使います。先生が点を消して空欄にしたことは伝わらないので、今のデータでも消してください。</p>
 ${rejected.length ? `<div class="alert bad"><b>まとめないファイル ${rejected.length}件</b>${list(rejected.map(x => `${x.label}: ${x.why}`))}</div>` : ''}
-${p.used.length ? `<div class="scroll"><table id="mgTable"><tr><th>クラス</th><th>今ある点の数</th>${p.used.map(l => `<th>${esc(l)}</th>`).join('')}<th>まとめた後の数</th><th>空欄</th></tr>${rows}</table></div>` : ''}
+${p.used.length ? `<div class="scroll"><table id="mgTable"><tr><th>クラス</th><th class="num">今ある点の数</th>${p.used.map(l => `<th class="num">${esc(l)}</th>`).join('')}<th class="num">まとめた後の数</th><th class="num">空欄</th></tr>${rows}</table></div>` : ''}
 ${p.lost.length ? `<div class="alert bad"><b>入れられないもの ${p.lost.length}件</b>${list(p.lost)}</div>` : ''}
 ${p.asks.length ? `<div class="alert bad"><b>確かめるもの ${p.asks.length}件</b>(正しいときだけ印を付けると入ります)<ul class="list">${p.asks.map(a => `<li><label><input type="checkbox" data-act="mgOk" data-key="${esc(a.key)}"${a.on ? ' checked' : ''}> ${esc(a.text)}</label></li>`).join('')}</ul></div>` : ''}
 ${p.settings.length ? `<div class="alert">基準などの設定が、今のデータと違うファイルがあります: ${esc(p.settings.join('、'))}。評価は、今のデータの設定で計算し直します。</div>` : ''}

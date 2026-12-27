@@ -147,7 +147,7 @@ details[open]>summary{margin-bottom:8px}
 .alert,.before,.info{border:1px solid transparent;background:var(--head);padding:7px 12px;margin:8px 0}
 .alert.bad{border-color:var(--pen);background:var(--paper)}.alert.bad>b:first-child{color:var(--pen)}
 .before ul{margin:2px 0 0;padding-left:1.3em}
-#notice .alert{margin:8px 0 0;padding:4px 12px;color:var(--ink)}#notice+*{margin:0}
+#notice .alert{max-width:none;margin:8px 0 0;padding:4px 12px;color:var(--ink)}#notice+*{margin:0}
 header:has(#notice .alert){padding-bottom:8px}header:has(#notice .alert) nav button{border-radius:3px}
 .tag{display:inline-block;border:1px solid var(--pen);color:var(--pen);background:var(--paper);border-radius:2px;padding:0 5px;font-size:12px;line-height:17px;margin-right:4px;font-weight:400}
 .tag.hold,.tag.skip{border-color:var(--rule2);color:var(--acc)}
@@ -207,6 +207,9 @@ tr.sum td{font-weight:700;background:var(--head);border-top:2px solid var(--rule
 .paper{max-width:900px}.paper h3{break-after:avoid}.paper table{margin:4px 0}.paper .part{break-inside:avoid}.paper table.wide{width:100%}.paper th{white-space:normal}
 .verdict{margin:4px 0 0}.verdict b{font-size:16px;margin:0 6px 0 2px}
 /* 1人分の内訳は、評価と評定をいちばん大きく見せる。項目の表は、観点が変わっても列の位置をそろえる */
+.zero{color:var(--sub)}
+/* 成績一覧は、クラスが変わっても列の位置をそろえる */
+.marklist{table-layout:fixed}.marklist .no{width:6%}.marklist .name{width:14%}.marklist th.mid{padding:4px 2px}.marklist td{overflow-wrap:anywhere;white-space:normal}.marklist td.num{white-space:nowrap}.marklist th{word-break:auto-phrase}
 .marks{table-layout:fixed}.marks td.g{font-size:20px;padding:8px}.marks th{text-align:center}
 .parts{table-layout:fixed}.parts th.num{width:14%}.parts th.w{width:18%}.parts th.term{width:9%}
 .keys{display:flex;flex-wrap:wrap;gap:2px 18px}.keys b{color:var(--ink);margin-right:4px}
