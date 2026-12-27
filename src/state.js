@@ -1,5 +1,7 @@
 /* 画面のどこからも使う、今の状態と小さな道具(今のデータ、選んでいるクラス・期間・生徒の名前の出し方) */
 const $ = s => document.querySelector(s);
+/* 画面の見出し。sub は期間や人数で、小さく添える */
+const heading = (title, sub) => `<h2>${title}${sub ? ` <span class="sub">${sub}</span>` : ''}</h2>`;
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let seq = 0;
 const uid = p => p + Date.now().toString(36) + (seq++).toString(36);

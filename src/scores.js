@@ -6,7 +6,7 @@ function viewScores() {
   if (scoreImport) return viewScoreImport();
   if (!data.classes.length) return noRoster();
   const students = viewStudents().filter(x => !x.off), shown = shownItems(), hasVps = data.settings.viewpoints.length > 0;
-  const top = `<h2>${esc(viewName())}の得点(${periodLabel(period)})</h2>${testAddForm(!shown.length)}${shown.length ? '' : itemCopyButtons()}
+  const top = `${heading(`${esc(viewName())}の得点`, periodLabel(period))}${testAddForm(!shown.length)}${shown.length ? '' : itemCopyButtons()}
 ${shown.length ? `<div class="items">${itemsEditor(shown)}
 ${hasVps && students.length ? exemptRangeForm(students) : ''}</div>` : ''}`;
   if (!shown.length || !hasVps) return `<section>${top}</section>`;
@@ -21,7 +21,7 @@ function testAddForm(first) {
   const vps = data.settings.viewpoints;
   if (!vps.length) return `<p>観点がありません。先に観点を足してください。 ${goButton('settings')}</p>`;
   if (!isTermKey(period)) return '<p class="note">テストや提出物を足すときは、上の「期間」で学期を選んでください。</p>';
-  return `<p class="addrow"><b>テスト・提出物を足す</b> <label>名前 <input id="testName" size="13" placeholder="例: 期末テスト"></label> 満点 ${vps.map(v => `<label>${esc(vpShort(vps, v.id))} <input type="number" min="1" id="testMax-${v.id}" style="width:4.5em"></label>`).join('')}<button data-act="testAdd"${first ? ' class="primary"' : ''}>足す</button> <span class="note">満点を入れた観点だけ作ります</span> <button class="link" data-act="scPick" title="電子採点システム君の採点表(CSV)か、番号と氏名のある Excel・CSV。入れる前に確かめられます">採点結果のファイルから入れる</button></p>`;
+  return `<p class="addrow"><b>テスト・提出物を足す</b> <label>名前 <input id="testName" size="13" placeholder="例: 期末テスト"></label> <span class="set">満点 ${vps.map(v => `<label>${esc(vpShort(vps, v.id))} <input type="number" min="1" id="testMax-${v.id}" style="width:4.5em"></label>`).join('')}</span> <button data-act="testAdd"${first ? ' class="primary"' : ''}>足す</button> <span class="note">満点を入れた観点だけ作ります</span> <button class="link" data-act="scPick" title="電子採点システム君の採点表(CSV)か、番号と氏名のある Excel・CSV。入れる前に確かめられます">採点結果のファイルから入れる</button></p>`;
 }
 /* ほかの学期の項目を写すボタン */
 function itemCopyButtons() {
