@@ -34,7 +34,7 @@ SOFTWARE.
 /* 見た目は「教務手帳」。明るい青の表紙に白い題箋(年度・学年・教科)、見出し札、青い罫の帳面、赤ペンの書き込み。
    赤は「先生が見る所」と「消す」だけに使う。角丸の箱で囲まず、罫と余白で分ける */
 :root{--cover:#2b6a9e;--cover2:#d5e6f3;--ink:#1c2128;--sub:#55606c;--rule:#c3d5e4;--rule2:#7fa3c2;--field:#8391a0;--paper:#fff;--head:#eff6fb;--desk:#eaf1f6;
-  --acc:#1f5f96;--accbg:#e5f1fa;--pen:#cb2f23;--hi:#d8ebfa;--hiink:#134f82;--lo:#fde6d5;--loink:#85350d}
+  --acc:#1f5f96;--accbg:#e5f1fa;--pen:#cb2f23;--hi:#d8ebfa;--hiink:#134f82;--lo:#fbd8be;--loink:#7a2e08;--blank:#fff0a8}
 *{box-sizing:border-box}
 /* 日本語のフォントだけを並べる。どれもないと、パソコンによっては中国語の字形になる */
 body{margin:0;background:var(--desk);color:var(--ink);font:14px/1.6 "BIZ UDPGothic","BIZ UDPゴシック",Meiryo,"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP","Noto Sans CJK JP",IPAexGothic,IPAPGothic,"MS PGothic",sans-serif}
@@ -69,7 +69,7 @@ nav{display:flex;gap:3px;margin-top:8px;flex-wrap:wrap}
 nav button{border:0;border-radius:3px 3px 0 0;background:var(--cover2);color:#1d3b55;padding:5px 16px 4px}
 nav button:hover{background:#e9f3fa}
 nav button.on,nav button.on:hover{background:var(--paper);color:var(--ink);font-weight:700}
-nav button.aux{background:transparent;color:#fff;border:1px solid #8db5d3;border-bottom:0}nav button.aux:hover{background:#215680}nav button.aux.on,nav button.aux.on:hover{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+nav button.aux{background:transparent;color:#fff;border:1px solid #a9cae1;border-bottom:0}nav button.aux:hover{background:#215680}nav button.aux.on,nav button.aux.on:hover{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 nav button:not(.aux)+.aux{margin-left:28px}
 .badge{display:inline-block;background:var(--pen);color:#fff;border-radius:2px;padding:0 6px;font-size:12px;font-weight:700;line-height:18px;margin-left:6px}
 
@@ -128,7 +128,7 @@ textarea{width:100%;min-height:92px}
 .chip{display:inline-block;border:1px solid var(--field);color:var(--sub);padding:1px 10px;margin:0 0 0 -1px;cursor:pointer;background:var(--paper);font-size:13px;position:relative}
 .chip input{position:absolute;opacity:0;width:1px;height:1px}
 .chip:hover{background:var(--accbg)}.chip:has(:focus-visible){outline:2px solid var(--acc);outline-offset:1px;z-index:1}
-.chip{border-color:var(--rule2)}.exchange{margin-top:4px}.takes{white-space:nowrap;margin-left:4px;font-size:13px}.takes .chip:first-of-type{margin-left:4px}
+.exchange{margin-top:4px}.takes{white-space:nowrap;margin-left:4px;font-size:13px}.takes .chip:first-of-type{margin-left:4px}
 .chip:has(:checked){background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
 summary{cursor:pointer}summary::marker{color:var(--acc)}summary:hover{color:var(--acc)}summary b{font-size:16px;margin-right:10px}
 details[open]>summary{margin-bottom:8px}
@@ -166,14 +166,14 @@ th{background:var(--head);position:sticky;top:0;font-weight:700;font-size:13px;z
 th.num,td.num,td.pct{text-align:right}th.mid{text-align:center}td.pct .note{margin-left:4px}td.num b{font-weight:700}
 table.cuts td:first-child{white-space:normal;min-width:7em}table.cuts input{width:4.6em}table.cuts th,table.cuts td{padding-right:8px}
 td.g{text-align:center;font-weight:700;min-width:3.2em;border-left:3px solid var(--paper);border-right:3px solid var(--paper)}
-td.ex{background:#e9edf1}td.blank{background:#fffbdc}
-.gA{background:var(--hi);color:var(--hiink)}.gC{background:var(--lo);color:var(--loink)}.gN{background:repeating-linear-gradient(135deg,#fff,#fff 5px,#eaeef1 5px,#eaeef1 6px);color:var(--sub)}
+td.ex{background:#e9edf1}td.blank{background:var(--blank)}
+.gA{background:var(--hi);color:var(--hiink)}.gC{background:var(--lo);color:var(--loink)}.gN{background:repeating-linear-gradient(135deg,#fff,#fff 5px,#cfd9e1 5px,#cfd9e1 6px);color:var(--sub)}
 .rate{font-weight:400;font-size:12px;color:var(--sub);line-height:1.3}
 input.score{width:3.7em;text-align:right;border-color:transparent;background:transparent;padding:2px 8px 2px 4px}
 input.score:hover{border-color:var(--rule2)}input.score:focus{border-color:var(--acc);background:#fff}
 #grid td.wrong{background:var(--paper)}td.wrong input.score,td.wrong input.score:hover,td.wrong input.score:focus{border-color:var(--pen);outline:2px solid var(--pen);outline-offset:-1px;color:var(--pen);font-weight:700}
 .wrongLine{border-left:4px solid var(--pen);color:var(--pen);background:var(--paper);padding:3px 10px;margin:0 0 6px}#cellNote:has(.wrongLine){position:sticky;top:var(--top);z-index:4;background:var(--paper)}
-p.legend{margin:8px 0 0;max-width:none}.lead{margin-right:12px}.key{display:inline-block;width:18px;height:13px;border:1px solid var(--rule2);vertical-align:-2px;margin:0 5px 0 10px}.key:first-child{margin-left:0}.key.blank{background:#fffbdc}.key.ex{background:#e9edf1}
+p.legend{margin:8px 0 0;max-width:none}.lead{margin-right:12px}.key{display:inline-block;width:18px;height:13px;border:1px solid var(--rule2);vertical-align:-2px;margin:0 5px 0 10px}.key:first-child{margin-left:0}.key.blank{background:var(--blank)}.key.ex{background:#e9edf1}
 #grid{border-collapse:separate;border-spacing:0;border-left:1px solid var(--rule);border-top:1px solid var(--rule2)}
 #grid th,#grid td{border:solid var(--rule);border-width:0 1px 1px 0;padding:0 8px;height:28px}
 #grid .in{padding:0 4px;text-align:center}
@@ -196,7 +196,7 @@ button.att:hover{background:var(--accbg)}button.att:focus{outline:2px solid var(
 button.att[data-m="欠"]{background:var(--lo);color:var(--loink)}button.att[data-m="公"],button.att[data-m="停"]{background:var(--hi);color:var(--hiink)}button.att[data-m="外"]{background:#e9edf1;color:var(--sub);font-weight:400}
 td.why{white-space:normal;min-width:232px;max-width:232px}td.why .tag{margin-top:4px}
 /* 書き込みの欄は、帳面に書くように下の線だけにする。メモが途中で切れない幅をとる */
-td.memo input{display:block;width:15em;border-width:0 0 1px;border-radius:0;border-color:var(--rule2);background:transparent;padding:0 4px;height:25px}td.memo input:hover,td.memo input:focus{border-color:var(--acc);background:var(--accbg)}
+td.memo input{display:block;width:15em;border-width:0 0 1px;border-radius:0;background:transparent;padding:0 4px;height:25px}td.memo input:hover,td.memo input:focus{border-color:var(--acc);background:var(--accbg)}
 td.acts{white-space:nowrap}
 th.vp{white-space:normal;word-break:auto-phrase;max-width:11em}th.ref{line-height:1.3}.ref{text-align:center;padding:3px 6px}
 ul.list{margin:4px 0 0;padding-left:1.3em;max-height:10em;overflow:auto}
@@ -3021,7 +3021,8 @@ ${hasVps && students.length ? exemptRangeForm(students) : ''}</div>` : ''}`;
   return `<section>${top}
 ${partialNote()}${missingSetup()}${pasteReport()}<div id="cellNote">${cellNote()}</div>
 ${scoreGrid(students)}
-<p class="note legend"><span class="key blank"></span>まだ入っていない <span class="key ex"></span>「免」(満点から外す) <span class="key gN"></span>評価がまだ出ない。点の数字か「免」を打ち、Enter で次の生徒へ、矢印キーで上下左右へ。Excel の表も貼れます。</p></section>`;
+<p class="note legend"><span class="key blank"></span>まだ入っていない <span class="key ex"></span>「免」(満点から外す) <span class="key gN"></span>評価がまだ出ない</p>
+<p class="note">点の数字か「免」を打ち、Enter で次の生徒へ、矢印キーで上下左右へ移ります。Excel の表も貼れます。</p></section>`;
 }
 /* テスト・提出物を足す欄。first は、まだ1つもないとき */
 function testAddForm(first) {

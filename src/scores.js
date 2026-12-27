@@ -14,7 +14,8 @@ ${hasVps && students.length ? exemptRangeForm(students) : ''}</div>` : ''}`;
   return `<section>${top}
 ${partialNote()}${missingSetup()}${pasteReport()}<div id="cellNote">${cellNote()}</div>
 ${scoreGrid(students)}
-<p class="note legend"><span class="key blank"></span>まだ入っていない <span class="key ex"></span>「免」(満点から外す) <span class="key gN"></span>評価がまだ出ない。点の数字か「免」を打ち、Enter で次の生徒へ、矢印キーで上下左右へ。Excel の表も貼れます。</p></section>`;
+<p class="note legend"><span class="key blank"></span>まだ入っていない <span class="key ex"></span>「免」(満点から外す) <span class="key gN"></span>評価がまだ出ない</p>
+<p class="note">点の数字か「免」を打ち、Enter で次の生徒へ、矢印キーで上下左右へ移ります。Excel の表も貼れます。</p></section>`;
 }
 /* テスト・提出物を足す欄。first は、まだ1つもないとき */
 function testAddForm(first) {
