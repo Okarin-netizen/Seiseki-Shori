@@ -24,20 +24,21 @@ const attendName = (st, l, mark) => `${st.name} ${lessonText(l)} ${ATTEND[mark] 
 function viewAttend() {
   if (!data.classes.length) return noRoster();
   const c = cls(), isTerm = isTermKey(period), students = viewStudents().filter(s => !s.off);
-  const title = `${esc(viewName())}の出欠(${periodLabel(period)})`;
+  const title = heading(`${esc(viewName())}の出欠`, periodLabel(period));
   const who = st => `<td class="who">${esc(fullName(st))}${st.moved ? ' <span class="tag skip">転出</span>' : ''}</td>`;
   const body = (cols, cells) => `<div class="scroll tall" style="margin-top:8px"><table id="grid" class="attend"><thead><tr><th class="who">${isAll() ? '組 ' : ''}番号 氏名</th>${COUNT_HEAD}${cols}</tr></thead>
 ${students.map((st, r) => `<tr data-row="${st.id}">${who(st)}${countCells(st)}${cells(st, r)}</tr>`).join('')}</table></div>`;
   /* 全クラスや、学年末・調査書では、回数だけを見せる */
-  if (!c || !isTerm) return `<section><h2>${title}</h2>
+  if (!c || !isTerm) return `<section>${title}
 <p class="note">回数の一覧です。出欠を入れるときは、上の「クラス」で学級を、「期間」で学期を選んでください。</p>
 ${hasLessons(viewClasses()) ? body('', () => '') : '<p>授業の日がまだありません。</p>'}</section>`;
   const list = lessonsOf(c, [Number(period)]);
   const add = `<p class="addrow"><b>授業の日を足す</b> <label>日付 <input type="date" id="lsDate" value="${today()}"></label> <label>校時 <select id="lsKoma">${komaOptions(0)}</select></label><button class="primary" data-act="lsAdd">この日を足す</button> <span class="note">校時は、同じ日に2時間あるときだけ選びます。</span></p>`;
-  if (!list.length) return `<section><h2>${title}</h2>${add}<p class="note">日を足すと、全員が「参加」になります。欠席などの生徒にだけ印を付けます。</p></section>`;
+  if (!list.length) return `<section>${title}${add}<p class="note">日を足すと、全員が「参加」になります。欠席などの生徒にだけ印を付けます。</p></section>`;
   const pick = sel => options(list.map(l => [l.id, lessonText(l)]), list[sel].id);
-  return `<section><h2>${title}</h2>${add}
-<p class="note">空欄は「参加」です。マスを押すたびに、欠(欠席)→ 公(公欠)→ 停(出席停止)→ 外(転入前など、数えない)→ 空欄と変わります。キーでは 1 欠・2 公・3 停・4 外・0 参加、矢印で移動。評価の計算には使いません。</p>
+  return `<section>${title}${add}
+<p class="note">マスを押すたびに、下の順で変わります。かっこの中の数字のキーでも入り、矢印で移れます。評価の計算には使いません。</p>
+<p class="note keys"><span><b>空欄</b>参加(0)</span><span><b>欠</b>欠席(1)</span><span><b>公</b>公欠(2)</span><span><b>停</b>出席停止(3)</span><span><b>外</b>転入前など、数えない(4)</span></p>
 ${body(list.map(l => `<th>${lessonText({ ...l, koma: 0 })}${l.koma ? `<br><span class="note">${l.koma}校時</span>` : ''}</th>`).join(''),
     (st, r) => list.map((l, n) => { const m = (st.attend || {})[l.id] || ''; return `<td class="at"><button class="att" data-act="att" data-r="${r}" data-c="${n}" data-id="${st.id}" data-lesson="${l.id}" data-m="${m}" aria-label="${esc(attendName(st, l, m))}">${m}</button></td>`; }).join(''))}
 ${students.length ? fold('atRange', '1人の分をまとめて入れる', '長く休んだ生徒や、転入前の「対象外」に', `<p><select id="atStudent" aria-label="生徒">${studentOptions(students)}</select> の <select id="atFrom" aria-label="始まりの日">${pick(0)}</select> から <select id="atTo" aria-label="終わりの日">${pick(list.length - 1)}</select> までを <select id="atMark" aria-label="出欠">${Object.entries(ATTEND).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}<option value="">参加</option></select> <button data-act="atRange">にする</button></p>`) : ''}

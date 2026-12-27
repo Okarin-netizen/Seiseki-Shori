@@ -18,7 +18,7 @@ function viewResult() {
 }
 function viewTransfer() {
   const cols = chosenColumns();
-  const pick = `<p>コピーする列: ${columns().map(col => `<label><input type="checkbox" data-act="copyCol" data-key="${col.key}"${cols.some(x => x.key === col.key) ? ' checked' : ''}> ${esc(col.label)}</label>`).join('')}</p>`;
+  const pick = `<p><span class="lead">コピーする列</span>${columns().map(col => `<label><input type="checkbox" data-act="copyCol" data-key="${col.key}"${cols.some(x => x.key === col.key) ? ' checked' : ''}> ${esc(col.label)}</label>`).join('')}</p>`;
   const needTerm = periodTerms(data.settings, period).length ? '' : '<div class="alert bad">調査書に使う学期が選ばれていません。「基準の設定」で選んでください。</div>';
   return `<section><h2>${periodLabel(period)}の結果</h2>${needTerm}${partialNote()}${missingSetup()}${periodNote()}${pick}${isAll() ? '<p class="note">校務への貼り付けはクラスごとです。下にクラス順に並んでいます。</p>' : ''}</section>
 ${liveClasses(viewClasses()).map(transferSection).join('')}
@@ -81,19 +81,19 @@ ${apart.length ? `<div class="alert bad">「別に貼る」の ${apart.length}�
 function transferTable(sent, apart) {
   const cols = chosenColumns(), terms = refTerms();
   const cell = (r, key) => { const v = cellValue(r, key); return `<td class="g ${key === 'h' ? (v ? '' : 'gN') : gradeClass(v)}">${v}</td>`; };
-  const line = (x, label) => `<tr><td class="num">${label}</td><td>${esc(noOf(x.st))}</td><td>${sheetLink(x.st, x.st.name)}</td>${cols.map(col => cell(x.r, col.key)).join('')}${terms.map(t => `<td class="note" style="text-align:center">${evTerm(x.st, t).hyotei || '—'}</td>`).join('')}</tr>`;
-  return `<table class="ledger"><tr><th>行</th><th>番号</th><th>氏名</th>${cols.map(x => `<th>${esc(x.label)}</th>`).join('')}${terms.map(t => `<th class="note">参考 ${termLabel(t)}評定</th>`).join('')}</tr>
+  const line = (x, label) => `<tr><td class="num">${label}</td><td class="num">${esc(noOf(x.st))}</td><td>${sheetLink(x.st, x.st.name)}</td>${cols.map(col => cell(x.r, col.key)).join('')}${terms.map(t => `<td class="note" style="text-align:center">${evTerm(x.st, t).hyotei || '—'}</td>`).join('')}</tr>`;
+  return `<table class="ledger"><tr><th class="num">行</th><th class="num">番号</th><th>氏名</th>${cols.map(x => `<th class="mid">${esc(x.label)}</th>`).join('')}${terms.map(t => `<th class="note">参考 ${termLabel(t)}評定</th>`).join('')}</tr>
 ${sent.map((x, i) => line(x, i + 1)).join('')}${apart.map(x => line(x, '別')).join('')}</table>`;
 }
 function transferSection(c) {
-  if (isEmptyClass(c)) return `<section data-class="${c.id}"><h2>${esc(c.name)} 校務への転記(${periodLabel(period)})</h2><p>まだ点が入っていません。</p></section>`;
+  if (isEmptyClass(c)) return `<section data-class="${c.id}">${heading(`${esc(c.name)} 校務への転記`, periodLabel(period))}<p>まだ点が入っていません。</p></section>`;
   const all = c.students.map(st => ({ st, r: ev(st) })), order = transferOrder(c.students);
   const rowsOf = list => list.map(st => all.find(x => x.st === st)), stays = x => !isOut(x.st);
   const main = rowsOf(order.list), apart = rowsOf(order.apart).filter(x => !isAway(x.st));
   const sent = main.filter(stays), apartSent = apart.filter(stays), skipped = main.filter(x => !stays(x));
   const warns = transferWarnings(c, all, [...sent, ...apartSent]);
   const copyLabel = skipped.length ? `飛ばす生徒を外して ${sent.length}行をコピー` : `${apart.length ? '交流の生徒を除く' : '全員'} ${sent.length}行をコピー`;
-  return `<section data-class="${c.id}"><h2>${esc(c.name)} 校務への転記(${periodLabel(period)}${emptyTerms().length ? '・途中の結果' : ''})</h2>
+  return `<section data-class="${c.id}">${heading(`${esc(c.name)} 校務への転記`, periodLabel(period) + (emptyTerms().length ? '、途中の結果' : ''))}
 <div class="pair"><div>
 ${skipped.length ? `<div class="alert bad"><b>飛ばす生徒 ${skipped.length}人: ${namesText(skipped)}</b><br>校務の入力画面にこの生徒の行が残っている場合、まとめて貼ると以降の生徒に別の人の成績が入ります。その場合は下の「区切り」ごとに貼り付けてください。</div>` : ''}
 ${warns.length ? `<div class="before"><b>貼る前に確かめること</b><ul>${warns.map(w => `<li>${w}</li>`).join('')}</ul></div>` : ''}

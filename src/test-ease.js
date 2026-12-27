@@ -20,6 +20,12 @@ const openFold = require('./test-open.js');
   const seen = s => page.locator(s).first().evaluate(e => { const b = e.getBoundingClientRect(), at = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return at === e || e.contains(at); });
   const isOpen = key => page.locator(`[data-fold=${key}]`).evaluate(e => e.open);
 
+  // ver 0.24 どの札を開いても、その札が白い紙の色になり、字が読める(マウスを乗せたままでも)
+  const colors = k => page.locator(`[data-tab=${k}]`).evaluate(e => { const s = getComputedStyle(e); return [s.backgroundColor, s.color].join(' '); });
+  await tab('scores'); const onTab = await colors('scores');
+  for (const k of ['attend', 'settings', 'data']) { await tab(k); assert.strictEqual(await colors(k), onTab, '開いている札が目立たない: ' + k); await page.hover('h1'); assert.strictEqual(await colors(k), onTab); }
+  await tab('roster');
+
   // 1 名簿を読んだ直後に、取り込む学年とボタンが画面の中に見える
   const lines = ['学年\t組\t番号\t氏名'];
   for (const g of [1, 2, 3]) for (let k = 1; k <= 4; k++) for (let n = 1; n <= 35; n++) lines.push(`${g}\t${k}\t${n}\t架空 ${g}の${k}の${n}`);

@@ -27,7 +27,7 @@ function viewStats() {
   const groups = [...liveClasses(view.classes).map(c => ({ name: c.name, list: c.students })), ...(view.classes.length > 1 ? [{ name: view.label, list: everyone, sum: true }] : [])].map(g => ({ ...g, d: dist(g.list) }));
   const table = col => {
     const keys = gradeKeys(col.key);
-    return `<div><h3>${esc(col.label)}</h3><table data-dist="${col.key}"><tr><th>クラス</th>${keys.map(k => `<th>${k}</th>`).join('')}<th>空欄</th></tr>${groups.map(g => {
+    return `<div><h3>${esc(col.label)}</h3><table data-dist="${col.key}"><tr><th>クラス</th>${keys.map(k => `<th class="num">${k}</th>`).join('')}<th class="num">空欄</th></tr>${groups.map(g => {
       const d = g.d[col.key], n = g.d.n - d[''];
       return `<tr${g.sum ? ' class="sum"' : ''}><td>${esc(g.name)}</td>${keys.map(k => `<td class="pct">${d[k]}人<span class="note">${n ? Math.round(d[k] / n * 100) + '%' : '—'}</span></td>`).join('')}<td class="num">${d[''] ? d[''] + '人' : ''}</td></tr>`;
     }).join('')}</table></div>`;
@@ -40,7 +40,7 @@ function viewStats() {
 ${viewTrial(everyone, dist)}
 <section><h2>${periodLabel(period)}の項目ごとの平均点</h2>
 ${items.length ? `<p class="note">点が入っている生徒だけの平均です(「免」・空欄・転出・授業を受けていない生徒は除く)。小数第2位から下は切り捨てです。</p>
-<div class="scroll"><table data-means><tr><th>観点</th><th>項目</th><th>満点</th>${groups.map(g => `<th>${esc(g.name)}</th>`).join('')}</tr>
+<div class="scroll"><table data-means><tr><th>観点</th><th>項目</th><th class="num">満点</th>${groups.map(g => `<th class="num">${esc(g.name)}</th>`).join('')}</tr>
 ${items.map(i => `<tr><td>${esc(vpShort(s.viewpoints, i.vp))}</td><td>${isTermKey(period) ? '' : `<span class="note">${termLabel(i.term)}</span> `}${esc(i.name)}${i.weight > 0 ? '' : ' <span class="note">(参考)</span>'}</td><td class="num">${i.max}</td>${groups.map(g => mean(g, i)).join('')}</tr>`).join('')}</table></div>` : '<p>この期間の評価項目がありません。</p>'}</section>`;
 }
 function viewTrial(everyone, dist) {
@@ -75,7 +75,7 @@ function viewSheet() {
 <section class="paper" id="sheet"><h2>${paperTitle('評価の内訳')}</h2>
 <p><b>${esc(classOf(st).name)} ${esc(noOf(st))}番 ${esc(st.name)}</b>${st.sid ? ` (学籍番号 ${esc(st.sid)})` : ''}${st.kr ? ` 所属 ${esc(st.home)}` : ''} ${awayText(st)}</p>${attendLine(st)}
 ${state.hold ? '<div class="alert">保留のため、自動では判定していません。</div>' : r.marks.includes('保留の学期あり') ? '<div class="alert">保留の学期があるため、自動では判定していません。</div>' : ''}${partialNote()}
-<table class="wide"><tr>${s.viewpoints.map(v => `<th>${esc(v.name)}</th>`).join('')}<th>評定</th></tr><tr>${s.viewpoints.map(v => `<td class="g ${gradeClass(r.vp[v.id].grade)}">${r.vp[v.id].grade || '—'}</td>`).join('')}<td class="g">${r.hyotei || '—'}</td></tr></table>
+<table class="wide marks"><tr>${s.viewpoints.map(v => `<th>${esc(v.name)}</th>`).join('')}<th>評定</th></tr><tr>${s.viewpoints.map(v => `<td class="g ${gradeClass(r.vp[v.id].grade)}">${r.vp[v.id].grade || '—'}</td>`).join('')}<td class="g">${r.hyotei || '—'}</td></tr></table>
 ${s.viewpoints.map(v => (r.parts ? averagePart(v, r) : scorePart(st, v, r))).join('')}
 <div class="part"><h3>評定</h3>${hyoteiText(r)}</div>
 ${fixes.length ? `<div class="part"><h3>手で直した所</h3><p>${fixes.map(x => `${esc(x.name)}: ${x.from || '空欄'} → <b>${x.to}</b>`).join('、')}<br>理由: ${esc(state.reason) || '(書かれていません)'}</p></div>` : ''}</section>`;
@@ -89,7 +89,7 @@ function scorePart(st, v, r) {
   }).join('');
   const points = s.basis === 'points' && x.cuts;
   const cuts = !x.cuts ? '' : points ? cutText(x.cuts, c => Number((c * q.allFull / 100).toFixed(4)) + '点', s.scale) + `(${tidy(q.allFull)}点満点)` : cutText(x.cuts, c => c + '%', s.scale);
-  return `<div class="part"><h3>${esc(v.name)}</h3>${rows ? `<table class="wide"><tr>${isTerm ? '' : '<th>学期</th>'}<th>項目</th><th>点</th><th>満点</th><th>重み</th><th>重みを掛けた点</th><th>得点率</th></tr>${rows}
+  return `<div class="part"><h3>${esc(v.name)}</h3>${rows ? `<table class="wide parts"><tr>${isTerm ? '' : '<th class="term">学期</th>'}<th>項目</th><th class="num">点</th><th class="num">満点</th><th class="num">重み</th><th class="num w">重みを掛けた点</th><th class="num">得点率</th></tr>${rows}
 <tr class="sum"><td colspan="${isTerm ? 4 : 5}">合計(「免」と未入力は、点からも満点からも外す)</td><td class="num">${q.rate === null ? '—' : `${tidy(q.got)} / ${tidy(q.full)}`}</td><td class="num">${q.rate === null ? '—' : rateText(q.rate) + '%'}</td></tr></table>` : '<p>この期間の項目がありません。</p>'}
 <p class="verdict">評価 ${verdict(x)}${cuts ? ` <span class="note">基準 ${cuts}${points && q.rate !== null && q.full < q.allFull ? `。${tidy(q.full)}点満点に、同じ比率で換算` : ''}</span>` : ''}</p></div>`;
 }
@@ -115,7 +115,7 @@ function viewList() {
   const s = data.settings, refs = refTerms();
   return `<section class="noprint"><button class="primary" data-act="print">${isAll() && wholes().length < 2 ? '全クラスを印刷' : `${esc(viewName())}を印刷`}</button> <span class="note">A4の縦で、クラスごとに分かれます。* は手で直した評価です。メモは載りません。</span>${missingSetup()}</section>
 ${liveClasses(viewClasses()).map(c => `<section class="paper"><h2>${paperTitle('成績一覧')} ${esc(c.name)}</h2>${partialNote()}
-<table class="wide ledger"><thead><tr><th>番号</th><th>氏名</th>${s.viewpoints.map(v => `<th colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th>${termLabel(t)}<br>評定</th>`).join('')}<th>${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th>備考</th></tr></thead>
+<table class="wide ledger"><thead><tr><th class="num">番号</th><th>氏名</th>${s.viewpoints.map(v => `<th class="mid" colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th>${termLabel(t)}<br>評定</th>`).join('')}<th>${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th>備考</th></tr></thead>
 ${c.students.map(st => {
     const r = ev(st), away = isAway(st), note = [awayText(st), !away && stateOf(st).hold ? '保留' : '', !away && st.skip ? '飛ばす' : '', !away && r.missing ? '未入力あり' : ''].filter(Boolean).join('、');
     const cells = away ? '<td></td>'.repeat(s.viewpoints.length * 2 + refs.length + 1)
