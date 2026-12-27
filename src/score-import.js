@@ -56,7 +56,7 @@ function viewScoreImport() {
   const colRows = st.cols.map((c, n) => {
     const x = p.cols.find(y => y.c === c);
     return `<tr><td>${esc(c.label)}</td><td><select data-act="scVp" data-n="${n}"><option value="">取り込まない</option>${viewpointOptions(c.vp)}</select></td>
-<td>${c.fixed ? c.max : x ? `<input type="number" min="1" data-act="scMax" data-n="${n}" value="${c.max ?? ''}" placeholder="${x.item ? x.item.max : ''}">` : '—'}</td>
+<td>${c.fixed ? c.max : x ? `<input type="number" min="1"${x.max ? '' : ' class="need"'} data-act="scMax" data-n="${n}" value="${c.max ?? ''}" placeholder="${x.item ? x.item.max : ''}">` : '—'}</td>
 <td>${x ? `<select data-act="scTarget" data-n="${n}"><option value="new">新しい項目を作る: ${esc(x.name)}</option>${options(here.filter(i => i.vp === c.vp || i === x.item).map(i => [i.id, `今ある項目: ${i.name}(/${i.max})`]), x.itemId)}</select>` : '—'}</td></tr>`;
   }).join('');
   const absent = p.use.filter(m => m.absent), errors = p.use.filter(m => m.errors.length), aside = p.use.filter(m => m.row.state === '集計から外す');
@@ -69,7 +69,7 @@ function viewScoreImport() {
 <p class="note">「${esc(st.file)}」を${st.table.saiten ? '電子採点システム君の採点表として' : ''}読みました。まだ何も入れていません。学期が違うときは、上の「期間」で変えてください。</p>
 ${st.table.saiten ? `<p><label>テスト名 <input data-act="scTest" value="${esc(st.test)}" size="20"></label></p>` : ''}
 <div class="scroll"><table><tr><th>ファイルの列</th><th>観点</th><th>満点</th><th>入れる先</th></tr>${colRows}</table></div>
-${p.bad.map(x => `<div class="alert bad">${esc(x)}</div>`).join('')}
+${p.bad.length ? `<div class="alert bad">${p.bad.map(esc).join('<br>')}</div>` : ''}
 ${st.table.hasName ? '' : '<div class="alert">ファイルに氏名がないので、学籍番号だけで照らし合わせています。下の表で確かめてください。</div>'}
 ${p.out.length ? `<div class="alert bad"><b>点を入れない行 ${p.out.length}件</b><ul class="list">${p.out.map(m => `<li>${rowName(m.row)}: ${m.why}</li>`).join('')}</ul>${data.classes.some(c => c.students.some(x => x.sid)) ? '' : '名簿に学籍番号がありません。「1 名簿」で、学籍番号か学年の列がある名簿を読み込んでください。'}</div>` : ''}
 ${p.diff.length ? `<div class="alert bad"><b>番号は合うが氏名が違う生徒 ${p.diff.length}人</b>(字体の違いなど、同じ生徒のときだけ印を付けると入ります)<ul class="list">${p.diff.map(m => `<li><label><input type="checkbox" data-act="scName" data-n="${m.n}"${st.okNames[m.n] ? ' checked' : ''}> ファイル: ${rowName(m.row)} / 名簿: ${who(m.student)}</label></li>`).join('')}</ul></div>` : ''}
@@ -79,7 +79,7 @@ ${p.rest.length ? `<div class="alert">ファイルにいない生徒 ${p.rest.le
 ${aside.length ? `<div class="alert">採点で「集計から外す」にした生徒にも点を入れます: ${aside.map(m => who(m.student)).join('、')}</div>` : ''}
 ${p.over ? `<div class="alert bad">すでに入っている ${p.over}か所が変わります。 <label><input type="checkbox" data-act="scOver"${st.over === p.overKey ? ' checked' : ''}> 書きかえてよい</label></div>` : ''}
 <p><button class="primary" data-act="scRun"${ready ? '' : ' disabled'}>${p.use.filter(m => m.cells.length).length}人の点を取り込む</button> <button data-act="scCancel">やめる</button>${!p.bad.length && !p.changes ? ' <span class="note">新しく入る点がありません。</span>' : ''}</p>
-${p.cols.length && p.use.length ? `<div class="scroll" style="max-height:45vh"><table><tr><th>組</th><th>番号</th><th>氏名</th>${p.cols.map(x => `<th>${esc(x.item ? x.item.name : x.name)}${x.max ? `(/${x.max})` : ''}</th>`).join('')}</tr>
+${p.cols.length && p.use.length ? `<div class="scroll" style="max-height:45vh"><table><tr><th>組</th><th>番号</th><th>氏名</th>${p.cols.map(x => `<th class="num">${esc(x.item ? x.item.name : x.name)}${x.max ? `(/${x.max})` : ''}</th>`).join('')}</tr>
 ${p.use.map(m => `<tr><td>${esc(classOf(m.student).name)}</td><td>${esc(noOf(m.student))}</td><td>${esc(m.student.name)}</td>${p.cols.map((_, n) => cell(m, n)).join('')}</tr>`).join('')}</table></div>` : ''}</section>`;
 }
 function runScores() {

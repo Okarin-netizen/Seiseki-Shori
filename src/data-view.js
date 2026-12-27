@@ -22,12 +22,12 @@ ${fold('about', 'くわしい説明', '自動保存・ファイル・控え・�
 <tr><th>パスワード</th><td>「ファイルに保存」を初めて押したときに、付けるか付けないかを選びます。2回目からは同じ選び方で上書きします。変えるときや外すときは「別名で保存」を押してください。前に保存したファイルは、前のパスワードのまま残ります。ページを開き直したあとは、もう一度聞きます。守られるのは保存したファイルだけで、このブラウザに残る控え、CSV、印刷したものは守られません。ブラウザに「パスワードを保存しますか」と出たら、共用のPCでは保存しないでください。</td></tr>
 <tr><th>データの切り替え</th><td>1つのデータに、1つの年度・学年・教科の全クラスが入ります。年度・学年・教科は、画面のいちばん上の「直す」で変えられます。下の「開く」で切り替えても、今のデータは一覧に残ります。</td></tr></table>`)}</section>
 <section><h2>年度・学年ごとのデータ</h2>
-${books.length ? `<div class="scroll"><table><tr><th>データ</th><th>生徒</th><th>得点</th><th>最後の変更</th><th>ファイル</th><th></th></tr>
+${books.length ? `<div class="scroll"><table><tr><th>データ</th><th class="num">生徒</th><th class="num">得点</th><th>最後の変更</th><th>ファイル</th><th></th></tr>
 ${books.map(b => `<tr${b.id === data.id ? ' class="now"' : ''}><td><b>${esc(b.meta.title || '名前なし')}</b>${b.meta.sample ? ' <span class="tag hold">見本</span>' : ''}</td>${count(b.meta)}<td>${timeText(b.meta.at)}</td><td>${b.meta.unsaved ? '未保存の変更あり' : b.meta.fileName ? '保存済み' : '—'}</td><td class="acts">${b.id === data.id ? '開いています' : `<button data-act="bookOpen" data-id="${esc(b.id)}">開く</button>`} <button class="danger" data-act="bookDel" data-id="${esc(b.id)}">消す</button></td></tr>`).join('')}</table></div>` : '<p>まだデータがありません。</p>'}
 <p><button data-act="bookNew">別の学年・教科のデータを作る(設定だけ写す)</button> <button data-act="newYear"${data.classes.length ? '' : ' disabled'}>新しい年度のデータを作る(設定と名簿だけ写す)</button></p></section>
 ${viewMerge()}
 <section>${fold('snaps', '前の状態に戻す', snaps.length ? `控え ${snaps.length}回分。押すと選べます` : 'まだ控えがありません', `<p class="note">「${esc(dataTitle() || '今のデータ')}」の控えです。戻したあとでも、戻す前の状態にまた戻せます。</p>
-${snaps.length ? `<div class="scroll" style="max-height:50vh"><table><tr><th>日時</th><th>控えの内容</th><th>生徒</th><th>得点</th><th></th></tr>
+${snaps.length ? `<div class="scroll" style="max-height:50vh"><table><tr><th>日時</th><th>控えの内容</th><th class="num">生徒</th><th class="num">得点</th><th></th></tr>
 ${snaps.map(s => `<tr><td>${timeText(s.meta.at)}</td><td>${esc(s.meta.label)}</td>${count(s.meta)}<td><button data-act="snapOpen" data-key="${esc(s.key)}">この状態に戻す</button></td></tr>`).join('')}</table></div>` : '<p>まだ控えがありません。</p>'}`)}</section>
 <section><h2>このブラウザから消す</h2>
 <p class="note">共用のPCでは、ファイルに保存してから下のボタンを押し、タブを閉じてください。</p>

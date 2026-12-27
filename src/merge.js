@@ -256,15 +256,15 @@ function viewMerge() {
   return `<section id="merge"><h2>先生ごとのファイルを1つにまとめる</h2>
 <p class="note">まだ何も入れていません。今のデータ(${esc(dataTitle() || '名前なし')})に、下の内容を足します。片方だけに入っている点は、入っている方を使います。先生が点を消して空欄にしたことは伝わらないので、今のデータでも消してください。</p>
 ${rejected.length ? `<div class="alert bad"><b>まとめないファイル ${rejected.length}件</b>${list(rejected.map(x => `${x.label}: ${x.why}`))}</div>` : ''}
-${p.used.length ? `<div class="scroll"><table id="mgTable"><tr><th>クラス</th><th>今ある点の数</th>${p.used.map(l => `<th>${esc(l)}</th>`).join('')}<th>まとめた後の数</th><th>空欄</th></tr>${rows}</table></div>` : ''}
+${p.used.length ? `<div class="scroll"><table id="mgTable"><tr><th>クラス</th><th class="num">今ある点の数</th>${p.used.map(l => `<th class="num">${esc(l)}</th>`).join('')}<th class="num">まとめた後の数</th><th class="num">空欄</th></tr>${rows}</table></div>` : ''}
 ${p.lost.length ? `<div class="alert bad"><b>入れられないもの ${p.lost.length}件</b>${list(p.lost)}</div>` : ''}
 ${p.asks.length ? `<div class="alert bad"><b>確かめるもの ${p.asks.length}件</b>(正しいときだけ印を付けると入ります)<ul class="list">${p.asks.map(a => `<li><label><input type="checkbox" data-act="mgOk" data-key="${esc(a.key)}"${a.on ? ' checked' : ''}> ${esc(a.text)}</label></li>`).join('')}</ul></div>` : ''}
 ${p.settings.length ? `<div class="alert">基準などの設定が、今のデータと違うファイルがあります: ${esc(p.settings.join('、'))}。評価は、今のデータの設定で計算し直します。</div>` : ''}
 ${p.newClasses.length || p.newItems.length || p.newLessons.length ? `<div class="alert">新しく加わるもの${list([...p.newClasses, ...p.newItems, ...p.newLessons])}</div>` : ''}
 ${p.notes.length ? `<details><summary>今のデータの方を使うもの ${p.notes.length}件</summary>${list(p.notes)}</details>` : ''}
 ${p.extras.length ? `<details><summary>点のほかに入るもの(出欠・保留・手直し・メモなど) ${p.extras.length}件</summary>${list(p.extras)}</details>` : ''}
-${p.conflicts.length ? `<h3>食い違い ${p.conflicts.length}か所${p.left ? `(まだ選んでいない ${p.left}か所)` : '(すべて選びました)'}</h3>
-<p>どちらを使うか選んでください。まとめて選ぶ: ${sources.map(l => `<button data-act="mgAll" data-from="${esc(l)}">すべて「${esc(l)}」</button>`).join(' ')}</p>
+${p.conflicts.length ? `<h3>食い違い ${p.conflicts.length}か所 <span class="sub">${p.left ? `まだ選んでいない ${p.left}か所` : 'すべて選びました'}</span></h3>
+<p>どちらを使うか選んでください。<span class="lead" style="margin-left:16px">まとめて選ぶ</span>${sources.map(l => `<button data-act="mgAll" data-from="${esc(l)}">すべて「${esc(l)}」</button>`).join(' ')}</p>
 <div class="scroll" style="max-height:45vh"><table id="mgDiff"><tr><th>生徒</th><th>内容</th><th>使う方</th></tr>${p.conflicts.map(c => `<tr><td>${esc(c.who)}</td><td>${esc(c.text)}</td><td><select data-act="mgChoice" data-key="${esc(c.key)}"><option value="">選んでください</option>${c.values.map(v => { const j = JSON.stringify(v.v); return `<option value="${esc(j)}"${j === c.chosen ? ' selected' : ''}>${esc(show(v.v))} ← ${esc(v.from.join('、'))}</option>`; }).join('')}</select></td></tr>`).join('')}</table></div>` : ''}
 <p><button class="primary" data-act="mgRun"${p.left || !p.changes ? ' disabled' : ''}>この内容でまとめる</button> <button data-act="mgCancel">やめる</button>${p.left ? ' <span class="note">食い違いをすべて選ぶと押せます。</span>' : !p.changes ? ' <span class="note">新しく入るものがありません。</span>' : ''}</p></section>`;
 }

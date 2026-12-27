@@ -82,7 +82,7 @@ function transferTable(sent, apart) {
   const cols = chosenColumns(), terms = refTerms();
   const cell = (r, key) => { const v = cellValue(r, key); return `<td class="g ${key === 'h' ? (v ? '' : 'gN') : gradeClass(v)}">${v}</td>`; };
   const line = (x, label) => `<tr><td class="num">${label}</td><td class="num">${esc(noOf(x.st))}</td><td>${sheetLink(x.st, x.st.name)}</td>${cols.map(col => cell(x.r, col.key)).join('')}${terms.map(t => `<td class="note" style="text-align:center">${evTerm(x.st, t).hyotei || '—'}</td>`).join('')}</tr>`;
-  return `<table class="ledger"><tr><th class="num">行</th><th class="num">番号</th><th>氏名</th>${cols.map(x => `<th class="mid">${esc(x.label)}</th>`).join('')}${terms.map(t => `<th class="note">参考 ${termLabel(t)}評定</th>`).join('')}</tr>
+  return `<table class="ledger"><tr><th class="num">行</th><th class="num">番号</th><th>氏名</th>${cols.map(x => `<th class="mid">${esc(x.label)}</th>`).join('')}${terms.map(t => `<th class="ref note">参考 ${termLabel(t)}<br>評定</th>`).join('')}</tr>
 ${sent.map((x, i) => line(x, i + 1)).join('')}${apart.map(x => line(x, '別')).join('')}</table>`;
 }
 function transferSection(c) {

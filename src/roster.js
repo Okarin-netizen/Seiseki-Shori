@@ -1,13 +1,13 @@
 /* 「1 名簿」の画面と、生徒を1人ずつ直す・足す操作 */
 const HOWTO = `<details><summary>よくある場面での操作(保留・飛ばす・気になるの使い分け)</summary><table>
 <tr><th>場面</th><th>操作</th></tr>
-<tr><td>長欠でほとんど受けていない</td><td>判定を「保留」にする。得点の入力は不要</td></tr>
-<tr><td>長欠だが一部は受けている</td><td>受けていない項目を、まとめて「免」にする</td></tr>
+<tr><td>長欠でほとんど受けていない</td><td>「保留」を押す。得点の入力は不要</td></tr>
+<tr><td>長欠だが一部は受けている</td><td>「2 得点」の「まとめて「免」にする」で、受けていない項目を「免」にする</td></tr>
 <tr><td>特別支援の生徒が、交流学級で授業を受けている</td><td>「1 名簿」の生徒の行で、交流学級を選ぶ。その学級の生徒と一緒に成績を付けられる</td></tr>
 <tr><td>特別支援の生徒が、交流学級で授業を受けていない</td><td>「1 名簿」の生徒の行で、授業を「受けていない」にする。交流学級の名簿に残したまま、成績の対象から外れる</td></tr>
-<tr><td>特別支援で、校務には入力しない</td><td>転記を「飛ばす」にする。基準と判定は同じ</td></tr>
-<tr><td>出席数が気になる</td><td>「気になる」を「あり」にしてメモを書く</td></tr>
-<tr><td>1回だけ欠席した</td><td>そのセルに「免」と入れる</td></tr></table></details>`;
+<tr><td>特別支援で、校務には入力しない</td><td>「飛ばす」を押す。基準と判定は同じ</td></tr>
+<tr><td>出席数が気になる</td><td>「気になる」を押して、メモを書く</td></tr>
+<tr><td>1回だけ欠席した</td><td>「2 得点」の表で、そのマスに「免」と入れる</td></tr></table></details>`;
 /* 保留などを付けた生徒の行にだけ、何が起きるかを出す */
 const FLAG_NOTES = { hold: () => `保留: ${periodLabel(period)}の評価を自動で出しません`, skip: () => '飛ばす: 校務に貼る表から外します', flag: () => '気になる: 「3 要確認」に出します', moved: () => '転出: 名簿に残し、要確認と校務に貼る表から外します' };
 const flagOn = (s, key) => (key === 'hold' ? stateOf(s).hold : s[key]);
@@ -37,7 +37,7 @@ function viewRoster() {
   const special = c ? `<label><input type="checkbox" data-act="special"${isSupport(c) ? ' checked' : ''}> この学級は特別支援学級(生徒ごとに交流学級を選べます)</label>` : '', ask = c && !/^(\d年)?\d+組$/.test(c.name);
   const table = students.length || c ? `<section>${heading(`${esc(viewName())}の生徒`, `${here.length}人${moved ? `、うち転出 ${moved}人` : ''}${guests.length ? `、ほかに交流学級に入れた生徒 ${guests.length}人` : ''}`)}
 ${ask ? `<p>${special}</p>` : ''}
-<div class="scroll"><table class="ledger"><tr>${classHead()}<th>学籍番号</th><th>番号</th><th>氏名</th><th>この生徒の扱い(押すと切り替え)</th><th>メモ</th><th></th></tr>
+<div class="scroll"><table class="ledger"><tr>${classHead()}<th>学籍番号</th><th>番号</th><th>氏名</th><th>この生徒の扱い <span class="note">押すと切り替わります</span></th><th>メモ</th><th></th></tr>
 ${students.map(row).join('')}
 </table></div>
 <p class="addrow"><b>転入などで1人足す</b> <label>学籍番号 <input id="addSid" value="${esc(fieldText('add', 'Sid'))}" size="6" placeholder="自動"></label> <label>番号 <input id="addNo" value="${esc(fieldText('add', 'No'))}" size="4"></label> <label>氏名 <input id="addName" value="${esc(fieldText('add', 'Name'))}" size="14"></label> <label>組 <input id="addClass" list="classNames" value="${esc(fieldText('add', 'Class'))}" size="8"></label> <button data-act="stAdd">足す</button></p>${classList}

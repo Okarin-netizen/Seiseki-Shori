@@ -15,7 +15,7 @@ function viewSettings() {
 </section></div><div>
 <section><h2>評定の案</h2>
   <p class="note">観点ごとの評価を点に換えて合計し、合計の範囲で決めます。</p>
-  <p>点: ${g.map(x => `<label>${x} = <input type="number" data-act="gradePoint" data-g="${x}" value="${s.gradePoints[s.scale][x]}" style="width:4em"></label>`).join('')}</p>
+  <p><span class="lead">評価の点</span>${g.map(x => `<label>${x} <input type="number" data-act="gradePoint" data-g="${x}" value="${s.gradePoints[s.scale][x]}" style="width:4em"></label>`).join('')}</p>
   <table class="form"><tr><th>評定5の下限</th><th>4の下限</th><th>3の下限</th><th>2の下限</th></tr><tr>${h.cuts.map((c, i) => `<td><input type="number" data-act="hCut" data-i="${i}" value="${c ?? ''}"></td>`).join('')}</tr></table>
   <p class="note">2の下限に届かなければ1です。</p>
   ${h.count !== s.viewpoints.length ? `<div class="alert bad">観点の数が変わりました(範囲は${h.count}観点用)。範囲を直すまで評定の案は出ません。<button data-act="hScale">${s.viewpoints.length}観点用に比率で作り直す</button></div>` : !hyoteiReady(s) ? '<div class="alert bad">左から順に小さくなる数値を入れてください。</div>' : ''}
@@ -23,11 +23,12 @@ function viewSettings() {
 <section><h2>学期・学年末・調査書</h2>
   <p><label><input type="radio" name="terms" data-act="terms" value="3"${s.terms === 3 ? ' checked' : ''}> 3学期制</label>
      <label><input type="radio" name="terms" data-act="terms" value="2"${s.terms === 2 ? ' checked' : ''}> 2学期制(前期・後期)</label></p>
-  <p>学年末の評定の出し方: ${methodSelect('yearMethod', s.yearMethod)}</p>
-  <p>調査書の評定の出し方: ${methodSelect('reportMethod', s.report.method)} <span class="lead" style="margin-left:16px">使う学期</span>${termList().map(p => `<label><input type="checkbox" data-act="reportTerm" data-t="${p.key}"${s.report.terms[p.key] ? ' checked' : ''}> ${p.label}</label>`).join('')}</p>
+  <table class="form terms"><tr><th>学年末の評定の出し方</th><td>${methodSelect('yearMethod', s.yearMethod)}</td></tr>
+  <tr><th>調査書の評定の出し方</th><td>${methodSelect('reportMethod', s.report.method)}</td></tr>
+  <tr><th>調査書に使う学期</th><td>${termList().map(p => `<label><input type="checkbox" data-act="reportTerm" data-t="${p.key}"${s.report.terms[p.key] ? ' checked' : ''}> ${p.label}</label>`).join('')}</td></tr>
+  <tr><th>学期の重み</th><td>${termList().map(p => `<label>${p.label} <input type="number" min="0" step="0.5" data-act="termWeight" data-t="${p.key}" value="${s.termWeights[p.key]}" style="width:4em"></label>`).join('')}</td></tr></table>
   ${periodTerms(s, 'report').length ? '' : '<div class="alert bad">調査書に使う学期を1つ以上選んでください。</div>'}
-  <p>学期の重み(「学期の平均」で使う): ${termList().map(p => `<label>${p.label} <input type="number" min="0" step="0.5" data-act="termWeight" data-t="${p.key}" value="${s.termWeights[p.key]}" style="width:4em"></label>`).join('')}</p>
-  <p class="note">「得点をまとめて判定」は、対象の学期の得点を合わせて、上の基準で判定します。「学期の平均」は、学期の評価と評定を平均して四捨五入します。重み0の学期は平均に入れません。</p>
+  <p class="note">「得点をまとめて判定」は、対象の学期の得点を合わせて、上の基準で判定します。「学期の平均」は、学期の評価と評定を平均して四捨五入します。学期の重みはこのときだけ使い、重み0の学期は平均に入れません。</p>
 </section>
 <section><h2>「要確認」の条件</h2>
   <p><label>境界まで <input type="number" data-act="near" value="${s.near}" style="width:4em"> % 以内</label>

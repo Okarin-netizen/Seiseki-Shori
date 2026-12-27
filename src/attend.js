@@ -16,7 +16,7 @@ const KOMA = [0, 1, 2, 3, 4, 5, 6, 7];
 const komaOptions = now => options(KOMA.map(k => [k, k ? `${k}校時` : '—']), now);
 const COUNT_HEAD = '<th>欠席</th><th>公欠</th><th>出席<br>停止</th><th class="end">参加 / 授業</th>';
 function countCells(st) {
-  const r = attendOf(st), old = r.before, n = k => `<td class="num cnt">${r[k] ? `<b>${r[k]}</b>` : '0'}${old[k] ? ` <span class="note" title="組が変わる前の学級での回数">前${old[k]}</span>` : ''}</td>`;
+  const r = attendOf(st), old = r.before, n = k => `<td class="num cnt">${r[k] ? `<b>${r[k]}</b>` : '<span class="zero">0</span>'}${old[k] ? ` <span class="note" title="組が変わる前の学級での回数">前${old[k]}</span>` : ''}</td>`;
   return n('欠') + n('公') + n('停') + `<td class="num cnt end">${r.here} / ${r.total}</td>`;
 }
 const attendName = (st, l, mark) => `${st.name} ${lessonText(l)} ${ATTEND[mark] || '参加'}`;

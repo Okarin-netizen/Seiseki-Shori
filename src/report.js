@@ -115,7 +115,7 @@ function viewList() {
   const s = data.settings, refs = refTerms();
   return `<section class="noprint"><button class="primary" data-act="print">${isAll() && wholes().length < 2 ? '全クラスを印刷' : `${esc(viewName())}を印刷`}</button> <span class="note">A4の縦で、クラスごとに分かれます。* は手で直した評価です。メモは載りません。</span>${missingSetup()}</section>
 ${liveClasses(viewClasses()).map(c => `<section class="paper"><h2>${paperTitle('成績一覧')} ${esc(c.name)}</h2>${partialNote()}
-<table class="wide ledger"><thead><tr><th class="num">番号</th><th>氏名</th>${s.viewpoints.map(v => `<th class="mid" colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th>${termLabel(t)}<br>評定</th>`).join('')}<th>${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th>備考</th></tr></thead>
+<table class="wide ledger marklist"><thead><tr><th class="num no">番号</th><th class="name">氏名</th>${s.viewpoints.map(v => `<th class="mid" colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th class="mid">${termLabel(t)}<br>評定</th>`).join('')}<th class="mid">${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th class="name">備考</th></tr></thead>
 ${c.students.map(st => {
     const r = ev(st), away = isAway(st), note = [awayText(st), !away && stateOf(st).hold ? '保留' : '', !away && st.skip ? '飛ばす' : '', !away && r.missing ? '未入力あり' : ''].filter(Boolean).join('、');
     const cells = away ? '<td></td>'.repeat(s.viewpoints.length * 2 + refs.length + 1)
