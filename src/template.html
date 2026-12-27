@@ -43,7 +43,7 @@ body{margin:0;background:var(--desk);color:var(--ink);font:14px/1.6 "BIZ UDPGoth
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 h1{font-size:16px;letter-spacing:.08em;margin:0 6px 0 0;white-space:nowrap}h1 .note{font-weight:400;font-size:12px;letter-spacing:0;margin-left:4px}
 /* 字の大きさは 20・16・14・13・12 の5つだけ。見出しに添える期間や人数(.sub)は、小さく細くする */
-h2{font-size:20px;line-height:1.35;margin:0 0 10px}h2 .sub{font-size:14px;font-weight:400;color:var(--sub);margin-left:12px}
+h2{font-size:20px;line-height:1.35;margin:0 0 10px}h2 .sub,h3 .sub{font-size:14px;font-weight:400;color:var(--sub);margin-left:12px}
 h3{font-size:16px;line-height:1.4;margin:22px 0 6px}
 label{margin-right:10px;white-space:nowrap}
 .note{color:var(--sub);font-size:13px}
@@ -90,6 +90,8 @@ section>:last-child{margin-bottom:0}
 .sheet section:first-child{border-top:0}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:start}
 .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 28px}.cards h3{margin-top:8px}.cards>div{overflow-x:auto}
+/* 拡大して見るときなど、表の横が狭くなりすぎる幅では、縦に並べる */
+@media(max-width:1200px){.pair{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1000px){.pair,.cards,.sheet{grid-template-columns:minmax(0,1fr)}.sheet>div+div{border-left:0;border-top:1px solid var(--rule2);padding-left:0;margin-left:0}}
 
 .ways{display:flex;gap:0 24px;flex-wrap:wrap}.ways>div{flex:1 1 260px}.ways>div:nth-child(2){flex-grow:1.6}.ways>div+div{border-left:1px solid var(--rule);padding-left:24px}.ways h3{margin-top:6px}.ways textarea{min-height:68px}
@@ -162,7 +164,7 @@ th,td{border:solid var(--rule);border-width:0 0 1px;padding:4px 12px 4px 8px;tex
 th{background:var(--head);position:sticky;top:0;font-weight:700;font-size:13px;z-index:1;border-bottom-color:var(--rule2)}
 .ledger tr:nth-child(5n+1):not(:first-child)>td,.ledger thead+tbody tr:nth-child(5n)>td{border-bottom:2px solid var(--rule2)}
 .ledger thead+tbody tr:nth-child(5n+1):not(:first-child)>td{border-bottom:1px solid var(--rule)}
-.form th,.form td{border-width:0 0 1px;padding:4px 14px 4px 0}.form th{background:var(--paper);color:var(--sub);font-weight:400}
+.form th,.form td{border-width:0 0 1px;padding:4px 14px 4px 0}.form.terms th{font-size:14px;color:var(--ink)}.form.terms td{white-space:normal}.form th{background:var(--paper);color:var(--sub);font-weight:400}
 th.num,td.num,td.pct{text-align:right}th.mid{text-align:center}td.pct .note{margin-left:4px}td.num b{font-weight:700}
 table.cuts td:first-child{white-space:normal;min-width:7em}table.cuts input{width:4.6em}table.cuts th,table.cuts td{padding-right:8px}
 td.g{text-align:center;font-weight:700;min-width:3.2em;border-left:3px solid var(--paper);border-right:3px solid var(--paper)}
@@ -229,7 +231,7 @@ footer{padding:14px;text-align:center}
 <body>
 <header>
   <div class="bar">
-    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.24.0)</span></h1>
+    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.25.0)</span></h1>
     <b id="titleText"></b><button class="link" id="titleEdit" data-act="titleEdit" title="年度・学年・教科を直す">直す</button>
     <span id="titleForm" hidden><label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
@@ -251,9 +253,10 @@ footer{padding:14px;text-align:center}
 <main id="main"></main>
 <input type="file" id="rosterFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
 <footer class="note">
-<div>ver 0.24.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.25.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary>更新履歴</summary>
 <table>
+<tr><td>ver 0.25.0</td><td>2026-12-27</td><td>画面の見やすさを、さらに3周見直した。名簿の読み込みで学年を選ぶと、見本の5人もその学年の生徒になる(前はほかの学年が出ることがあった)。採点結果の取り込みで、満点が空の欄を赤い枠で示す。まだ点が入っていないマスの黄色と、Cの色を濃くし、色の見え方が違う人にも見分けやすくした。成績一覧は、どのクラスも列の位置をそろえた。「基準の設定」の学期の欄を縦にそろえた。「よくある場面での操作」の言葉を、今のボタンに合わせた。計算と保存ファイルの形は変わらない</td></tr>
 <tr><td>ver 0.24.0</td><td>2026-12-27</td><td>画面の見やすさを、「伝わるデザイン」の考え方で直した。「基準の設定」「データと控え」「出欠」を開いているとき、その札が白くなり、どこにいるか分かる(前は字が読めなくなることがあった)。見る表は縦の線をなくし、数の見出しを数と同じ右にそろえた。見出しを大きくし、期間や人数は小さく添えた。名簿と要確認のメモは長くても切れにくくした。表の中の「消す」は灰色にし、赤は確かめる所に絞った。1人分の内訳は、評価と評定を大きく出す。計算と保存ファイルの形は変わらない</td></tr>
 <tr><td>ver 0.23.0</td><td>2026-12-26</td><td>年度の途中で名簿を直すとき、打った字や得点をなくしにくいように。生徒を直しかけ・足しかけのままほかの所を押しても、打った字が残る。新しい名簿で名字が変わった生徒は、同じ生徒かを聞いて、得点を引き継ぐ。「転出」の生徒は、新しい名簿になくても残す。1人足すときは、次の番号が初めから入り、学籍番号も同じ組と同じ作り方で付く</td></tr>
 <tr><td>ver 0.22.0</td><td>2026-12-26</td><td>「1 名簿」の表の生徒の行から、特別支援学級の生徒を交流学級に入れられるように。そのうえで、授業を「受けている」「受けていない」を選ぶ。受けていない生徒も交流学級の名簿に残り、成績の対象からだけ外れる。全員分を1か所で選ぶ欄は「特別支援学級の生徒をまとめて選ぶ」にたたんだ</td></tr>

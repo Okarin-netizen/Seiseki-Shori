@@ -263,8 +263,8 @@ ${p.settings.length ? `<div class="alert">基準などの設定が、今のデ�
 ${p.newClasses.length || p.newItems.length || p.newLessons.length ? `<div class="alert">新しく加わるもの${list([...p.newClasses, ...p.newItems, ...p.newLessons])}</div>` : ''}
 ${p.notes.length ? `<details><summary>今のデータの方を使うもの ${p.notes.length}件</summary>${list(p.notes)}</details>` : ''}
 ${p.extras.length ? `<details><summary>点のほかに入るもの(出欠・保留・手直し・メモなど) ${p.extras.length}件</summary>${list(p.extras)}</details>` : ''}
-${p.conflicts.length ? `<h3>食い違い ${p.conflicts.length}か所${p.left ? `(まだ選んでいない ${p.left}か所)` : '(すべて選びました)'}</h3>
-<p>どちらを使うか選んでください。まとめて選ぶ: ${sources.map(l => `<button data-act="mgAll" data-from="${esc(l)}">すべて「${esc(l)}」</button>`).join(' ')}</p>
+${p.conflicts.length ? `<h3>食い違い ${p.conflicts.length}か所 <span class="sub">${p.left ? `まだ選んでいない ${p.left}か所` : 'すべて選びました'}</span></h3>
+<p>どちらを使うか選んでください。<span class="lead" style="margin-left:16px">まとめて選ぶ</span>${sources.map(l => `<button data-act="mgAll" data-from="${esc(l)}">すべて「${esc(l)}」</button>`).join(' ')}</p>
 <div class="scroll" style="max-height:45vh"><table id="mgDiff"><tr><th>生徒</th><th>内容</th><th>使う方</th></tr>${p.conflicts.map(c => `<tr><td>${esc(c.who)}</td><td>${esc(c.text)}</td><td><select data-act="mgChoice" data-key="${esc(c.key)}"><option value="">選んでください</option>${c.values.map(v => { const j = JSON.stringify(v.v); return `<option value="${esc(j)}"${j === c.chosen ? ' selected' : ''}>${esc(show(v.v))} ← ${esc(v.from.join('、'))}</option>`; }).join('')}</select></td></tr>`).join('')}</table></div>` : ''}
 <p><button class="primary" data-act="mgRun"${p.left || !p.changes ? ' disabled' : ''}>この内容でまとめる</button> <button data-act="mgCancel">やめる</button>${p.left ? ' <span class="note">食い違いをすべて選ぶと押せます。</span>' : !p.changes ? ' <span class="note">新しく入るものがありません。</span>' : ''}</p></section>`;
 }

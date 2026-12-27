@@ -291,6 +291,8 @@ const openFold = require('./test-open.js');
   await wipe(); await readSchool();
   await page.click('[data-act=impRun]'); assert.deepStrictEqual(await classes(), []); // 学年を選ぶまで取り込まない
   await page.selectOption('[data-act=impPick]', '2'); await page.waitForTimeout(50);
+  /* ver 0.25 見本の5人は、選んだ学年の生徒にする */
+  assert(await page.locator('#impTable tr:has(td:not(.role,.head))').evaluateAll(rows => rows.length > 0 && rows.every(r => r.cells[0].textContent.trim().startsWith('2'))), '見本にほかの学年の生徒が出ている');
   assert((await page.textContent('#main')).includes('学年が分からない1人(特別支援知的)は取り込みません'));
   await page.screenshot({ path: path.join(tmp, 'pick.png') }); console.log('学年を選ぶ画面の写真:', path.join(tmp, 'pick.png'));
   await page.click('[data-act=impRun]');
