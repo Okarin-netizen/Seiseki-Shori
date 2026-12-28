@@ -33,7 +33,8 @@ async function unlockText(box, pass) {
 
 /* 保存ファイルを読む。パスワードつきなら聞く。やめたら null。pass はそのファイルのパスワード(なければ '') */
 async function readSaved(file) {
-  const raw = JSON.parse(await file.text());
+  let raw;
+  try { raw = JSON.parse(await file.text()); } catch (e) { throw new Error('このアプリの保存ファイルではありません。'); }
   if (!raw || raw.app !== LOCK_APP) return { next: normalize(raw), pass: '' };
   if (!canLock()) throw new Error('このブラウザでは、パスワードつきのファイルを開けません。Edge か Chrome で開いてください。');
   for (const pass of knownPass) {

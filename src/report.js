@@ -128,9 +128,9 @@ ${c.students.map(st => {
 /* ---------- 校務に貼ったあとの照らし合わせ ---------- */
 function viewVerify(c) {
   const on = verify && verify.book === data.id && verify.classId === c.id;
-  return `<details class="verify"${on ? ' open' : ''} style="margin-top:12px"><summary><b>校務に貼ったあとの照らし合わせ</b><span class="note">校務の表をコピーしてここに貼ると、違うマスを知らせます</span></summary>
-<p class="note">校務の画面で、このクラスの全員分を選んでコピーします。番号か氏名の列も一緒に選ぶと、生徒ごとに確かめられます。評価の列だけなら、行の順で比べます。貼った内容は保存しません。</p>
-<textarea style="min-height:70px" aria-label="校務からコピーした表">${on ? esc(verify.text) : ''}</textarea>
+  return `<details class="verify"${on ? ' open' : ''} style="margin-top:12px"><summary><b>校務に貼ったあとの照らし合わせ</b><span class="note">貼り間違いを見つけます</span></summary>
+<p class="note">校務の画面で、このクラスの全員分をコピーして、ここに貼ります。番号か氏名の列も入れると、生徒ごとに比べます。貼った内容は保存しません。</p>
+<textarea style="min-height:70px" aria-label="校務からコピーした表">${on ? esc(verify.text) : ''}</textarea><p class="needText" role="alert" hidden></p>
 <p><button data-act="verifyRun" data-class="${c.id}">照らし合わせる</button>${on ? ' <button data-act="verifyClear">消す</button>' : ''}</p>${on ? verifyResult(c) : ''}</details>`;
 }
 function verifyResult(c) {
@@ -175,8 +175,8 @@ const reportClicks = {
   sheetMove: el => { const list = viewStudents(), i = list.findIndex(s => s.id === sheetId) + Number(el.dataset.d); if (list[i]) sheetId = list[i].id; },
   print: () => window.print(),
   verifyRun: el => {
-    const text = el.closest('details').querySelector('textarea').value;
-    if (!text.trim()) { toast('校務からコピーした表を貼ってください。'); return false; }
+    const box = el.closest('details'), text = box.querySelector('textarea').value;
+    if (!text.trim()) { const note = box.querySelector('.needText'); note.hidden = false; note.textContent = '校務からコピーした表を、上の欄に貼ってください。'; return false; }
     verify = { book: data.id, classId: el.dataset.class, text, picked: {} };
   },
   verifyClear: () => { verify = null; }

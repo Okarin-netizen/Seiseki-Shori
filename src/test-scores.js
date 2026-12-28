@@ -3,6 +3,7 @@ const fs = require('fs'), assert = require('assert'), path = require('path');
 const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
+const runImport = require('./test-import.js');
 const openFold = require('./test-open.js');
 const C = new Function(fs.readFileSync(__dirname + '/core.js', 'utf8') + ';return {defaultSettings,parseTable,readScoreTable,matchScores,scoreCells,guessVp,vpShort,testNameOf,copyItems};')();
 
@@ -74,7 +75,7 @@ assert.deepStrictEqual(copied, [{ id: 'n0', name: '2学期中間', vp: 'v1', ter
   page.on('dialog', d => { said.push(d.message()); d.accept(); });
   await page.goto(require('url').pathToFileURL(index).href);
   await openFold(page, 'read'); await page.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎\n2\t1\t3\t見本 三郎\n2\t1\t4\t見本 四郎\n2\t2\t1\t見本 五郎\n2\t2\t2\t見本 六郎');
-  await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]'); await page.click('[data-tab=scores]');
+  await page.click('[data-act=pasteRead]'); await runImport(page); await page.click('[data-tab=scores]');
   const put = async (name, text) => { fs.writeFileSync(path.join(tmp, name), text); await page.setInputFiles('#scoreFile', path.join(tmp, name)); await page.waitForTimeout(200); };
   const main = () => page.textContent('#main');
   const scores = () => page.evaluate(() => Object.fromEntries(data.classes.flatMap(c => c.students).map(s => [s.name, shownItems().map(i => s.scores[i.id] ?? '')])));
@@ -127,6 +128,9 @@ assert.deepStrictEqual(copied, [{ id: 'n0', name: '2学期中間', vp: 'v1', ter
   await page.click('#items summary'); await page.click('[data-act=itemCopy]'); assert.strictEqual((await items()).length, 2); // 2回押しても増えない
   await page.evaluate(() => { document.querySelector('#items').open = true; });
   await page.fill('#testName', '期末テスト'); await page.fill('#testMax-v1', '60'); await page.fill('#testMax-v2', '40'); await page.click('[data-act=testAdd]');
+  /* 足したテストの、最初のマスにカーソルが移る */
+  await page.waitForTimeout(100); assert.deepStrictEqual(await page.evaluate(() => [document.activeElement.dataset.r, itemById(document.activeElement.dataset.item).name]), ['0', '期末テスト 知識']);
+  await page.click('#items summary');
   assert.deepStrictEqual((await items()).slice(2), [['期末テスト 知識', 'v1', 60], ['期末テスト 思考', 'v2', 40]]);
   await page.locator('[data-act=itemMove][data-d="-1"]').nth(2).click(); await page.locator('[data-act=itemMove][data-d="-1"]').nth(1).click();
   assert.deepStrictEqual((await items()).map(i => i[0]), ['期末テスト 知識', '中間テスト 知識', '中間テスト 思考', '期末テスト 思考']);
@@ -149,7 +153,7 @@ assert.deepStrictEqual(copied, [{ id: 'n0', name: '2学期中間', vp: 'v1', ter
   assert.deepStrictEqual((await items()).pop(), ['レポート', 'v3', 20]);
   assert.strictEqual((await scores())['見本 一郎'].pop(), 18); assert.strictEqual((await scores())['見本 六郎'].pop(), '');
   // 読めない表は知らせて、何も変えない
-  await put('x.csv', 'a,b\n1,2'); assert(said.pop().includes('生徒を見分ける列が見つかりません'));
+  await put('x.csv', 'a,b\n1,2'); assert((await page.innerText('#now')).includes('生徒を見分ける列が見つかりません'));
   assert.deepStrictEqual(errors, []);
   console.log('採点結果と評価項目のテスト OK 写真:', tmp);
   await browser.close();

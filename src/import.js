@@ -65,12 +65,12 @@ function viewImport() {
   const removedNote = removed.length ? `<div class="alert bad">次の生徒は新しい名簿にないため、得点・出欠・設定ごと消えます: ${removed.join('、')}<br><label><input type="checkbox" id="impOk"> 消えてよい</label></div>` : '';
   const stay = plan.flatMap(p => p.stay.map(s => esc(p.name + ' ' + noOf(s) + ' ' + s.name)));
   const stayNote = stay.length ? `<p class="note">転出の生徒${stay.length}人(${stay.join('、')})は、新しい名簿になくても、得点ごと残します。</p>` : '';
-  const subjectBox = data.isSample || !data.subject.trim() ? `<p><label>教科 <input data-act="impSubject" class="${subject ? '' : 'need'}" value="${esc(st.subject || '')}" size="10" placeholder="例: 数学"></label>${subject ? '' : '<span class="needText">教科がまだ入っていません。保存するファイルの名前に使います。</span>'}</p>` : '';
+  const subjectBox = data.isSample || !data.subject.trim() ? `<p><label>教科 <input data-act="impSubject" class="${subject ? '' : 'need'}" value="${esc(st.subject || '')}" size="10" placeholder="例: 数学"></label>${subject ? '' : `<span class="needText">${st.asked ? '教科を入れてください。まだ決まっていなければ「あとで入れる」を押します。' : '教科がまだ入っていません。保存するファイルの名前に使います。'}</span> <button data-act="impLater">あとで入れる</button>`}</p>` : '';
   return `<section id="import"><h2>${title}</h2>
 ${alert}${gradePicker()}${renamedPicker()}
 <p class="note">${counts.line}はじめの5人を出しています。青い見出しが、アプリの読み取り方です。</p>
 ${importPreview()}
-${doubtful ? fix : ''}${supportPicker()}${counts.list}
+${doubtful ? fix : ''}${smallPicker()}${supportPicker()}${counts.list}
 ${wrongGrade()}${removedNote}${stayNote}
 ${subjectBox}
 <p class="runbar"><button${doubt.bad ? '' : ' class="primary"'} data-act="impRun">${total ? `この${total}人を取り込む` : '取り込む'}</button> <button data-act="impCancel">やめる</button></p>
@@ -86,9 +86,26 @@ function renamedPicker() {
 <div class="scroll" style="max-height:40vh"><table><tr><th>組</th><th>番号</th><th>今の名簿</th><th>新しい名簿</th><th>どちらですか</th></tr>
 ${renamed.map(r => `<tr><td>${esc(r.home)}</td><td>${esc(r.no)}</td><td>${esc(r.s.name)}</td><td>${esc(r.x.name)}</td><td><span role="radiogroup" aria-label="${esc(r.x.name)}は同じ生徒か">${chips(r)}</span></td></tr>`).join('')}</table></div>${left >= MANY_RENAMED ? `<p><button data-act="impOthers">残りの${left}人は、すべて別の生徒</button></p>` : ''}</div>`;
 }
+/* 8人以下の組。名前では分からない特別支援学級かもしれないので聞く。
+   「1組」のような名前の組は、ほかに大きい組があるときだけ聞く(小さい学校で、全部の組を聞かないように) */
+const SMALL_CLASS = 8;
+function smallClasses() {
+  const { everyRow, multi } = importRows(), pick = pickedGrade(gradesIn(everyRow)), counts = new Map();
+  for (const x of everyRow) {
+    const name = classLabel(x.cls, multi);
+    if (name && (pick === 'all' || (pick && rowGrade(x.cls) === pick))) counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  const big = Math.max(...counts.values()) > SMALL_CLASS;
+  return [...counts].filter(([name, n]) => n <= SMALL_CLASS && !isSupportName(name) && !importTarget(name) && (big || !/^(\d年)?\d+組$/.test(name)) && counts.size > 1).map(([name, n]) => ({ name, n }));
+}
+function smallPicker() {
+  const list = smallClasses(), { special } = importState;
+  return !list.length ? '' : `<div class="ask" id="smallClass">${list.map(({ name, n }, i) => `<p><b>${esc(name)}(${n}人)は特別支援学級ですか</b> <span role="radiogroup" aria-label="${esc(name)}は特別支援学級か">${[['1', 'はい'], ['', 'いいえ']].map(([v, label]) => `<label class="chip"><input type="radio" name="impSpecial-${i}" value="${v}" data-act="impSpecial" data-name="${esc(name)}"${special[name] === !!v ? ' checked' : ''}>${label}</label>`).join('')}</span></p>`).join('')}</div>`;
+}
 /* 取り込む名簿にある、特別支援学級の生徒。lost は学年が分からない行。known は前に取り込んだ生徒で、今の学級のままにする */
 function supportRows(everyRow, pick, multi, sameOld) {
-  const flagged = data.isSample ? [] : data.classes.filter(c => c.special).map(c => c.name);
+  const { special } = importState;
+  const flagged = [...Object.keys(special).filter(name => special[name]), ...(data.isSample ? [] : data.classes.filter(c => c.special).map(c => c.name))];
   const rows = [];
   for (const x of everyRow) {
     const cname = classLabel(x.cls, multi), g = rowGrade(x.cls), lost = pick !== 'all' && !g;
@@ -173,16 +190,23 @@ function guessColumns(st) {
   st.renamed = {}; /* 氏名が変わった生徒かどうかの答え。行ごとに 'same' か 'other' */
   st.support = {}; st.supportNo = {}; st.supportOff = {}; /* 特別支援学級の生徒ごとに選んだ学級と番号、授業を受けていない印 */
 }
-function startImport(text) { startRows(parseTable(text)); }
+let pasteFailed = ''; /* 貼り付けた名簿が読めなかったことの知らせ。貼る欄の下に残す */
+function startImport(text) {
+  const rows = parseTable(text);
+  pasteFailed = rows.length ? '' : '読み取れる行がありません。Excel で番号と氏名の列を選んでコピーし、ここに貼り付けてください。';
+  if (!pasteFailed) return startRows(rows);
+  render(); $('#paste').focus();
+}
 function startRows(rows) {
-  if (!rows.length) return toast('読み取れる行がありません。');
+  if (!rows.length) return showFailure('名簿を読めませんでした。読み取れる行がありません。');
   const alone = rows.some(r => r.length > 1) ? -1 : rows.slice(0, HEAD_ROWS).findIndex(r => /^(氏名|名前|生徒名)$/.test(r[0].replace(/\s/g, '')));
   folds = {};
-  importState = { rows, headerRow: Math.max(alone, findHeaderRow(rows)), className: cls() && !data.isSample ? cls().name : '1組', gradeInput: data.isSample ? '' : (data.grade.match(/^\d/) || [''])[0] };
+  importState = { special: {}, /* 特別支援学級かどうかの答え。組の名前ごと */ rows, headerRow: Math.max(alone, findHeaderRow(rows)), className: cls() && !data.isSample ? cls().name : '1組', gradeInput: data.isSample ? '' : (data.grade.match(/^\d/) || [''])[0] };
   guessColumns(importState);
   render(); scrollTo(0, 0);
 }
-const badFile = back => msg => { back(); render(); alert(msg); };
+/* 読めなかったファイルの知らせは、「いまここ」に残す */
+const badFile = back => msg => { back(); render(); showFailure(msg); };
 function readRosterFile(file) {
   return readTableFile(file, startRows, badFile(() => { importState = null; }), '表をコピーして下の欄に貼');
 }
@@ -314,6 +338,11 @@ function runImport() {
   if (importRows().renamed.some(r => !r.answer)) return toast('番号が同じで氏名が違う生徒がいます。同じ生徒か、別の生徒かを選んでください。');
   if (!plan.length) return toast('氏名が入っている行がありません。列の選び方を確かめてください。');
   if (plan.some(p => p.removed.length) && !($('#impOk') || {}).checked) return toast('消える生徒がいます。「消えてよい」にチェックを入れるか、名簿を確かめてください。');
+  if (!subject && !importState.later && (data.isSample || !data.subject.trim())) {
+    importState.asked = true; render();
+    const box = $('[data-act=impSubject]'); box.focus(); box.scrollIntoView({ block: 'center' });
+    return;
+  }
   if (data.isSample) { data.classes = []; data.items = []; data.subject = ''; data.grade = ''; data.isSample = false; }
   if (!data.grade) data.grade = importGrade();
   if (!data.subject.trim()) data.subject = subject;
@@ -324,6 +353,7 @@ function runImport() {
     for (const s of p.stay) place(c.students, s);
     classId = c.id;
   }
+  for (const c of data.classes) if (importState.special[c.name]) c.special = true;
   sortClasses();
   if (plan.length > 1) classId = gradeView().key || classId;
   importState = null; folds = {}; titleOpen = false; imported = plan.reduce((a, p) => a + p.list.length, 0); changed(); render(); scrollTo(0, 0);
@@ -345,11 +375,13 @@ const importChanges = {
   impRenamed: el => { importState.renamed[el.dataset.n] = el.value; return 'view'; },
   impGuestNo: el => { const no = readGuestNo(el.value); if (no !== null) importState.supportNo[el.dataset.n] = no; return 'view'; },
   impTakes: el => { importState.supportOff[el.dataset.n] = !el.value; return 'view'; },
+  impSpecial: el => { importState.special[el.dataset.name] = !!el.value; return 'view'; },
   impSubject: el => { importState.subject = el.value; return 'view'; }
 };
 const importClicks = {
   impOthers: () => { for (const r of importRows().renamed) if (!r.answer) importState.renamed[r.x.n] = 'other'; },
   pasteRead: () => startImport($('#paste').value),
   impRun: () => runImport(),
+  impLater: () => { importState.later = true; runImport(); },
   impCancel: () => { importState = null; }
 };

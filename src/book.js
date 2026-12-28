@@ -89,7 +89,7 @@ function openBook(id) {
   const entry = id && readEntry(BOOK + id);
   if (!entry) return false;
   try { loadEntry(entry); return true; }
-  catch (e) { toast('この控えは読めませんでした。保存したファイルを開いてください。'); return false; }
+  catch (e) { showFailure('この控えは読めませんでした。保存したファイルを開いてください。'); return false; }
 }
 /* 別のデータに移る。今のデータは控えに残っている */
 function startData(next, keep) {

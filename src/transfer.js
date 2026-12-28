@@ -20,11 +20,11 @@ function viewTransfer() {
   const cols = chosenColumns();
   const pick = `<p><span class="lead">コピーする列</span>${columns().map(col => `<label><input type="checkbox" data-act="copyCol" data-key="${col.key}"${cols.some(x => x.key === col.key) ? ' checked' : ''}> ${esc(col.label)}</label>`).join('')}</p>`;
   const needTerm = periodTerms(data.settings, period).length ? '' : '<div class="alert bad">調査書に使う学期が選ばれていません。「基準の設定」で選んでください。</div>';
-  return `<section><h2>${periodLabel(period)}の結果</h2>${needTerm}${partialNote()}${missingSetup()}${periodNote()}${pick}${isAll() ? '<p class="note">校務への貼り付けはクラスごとです。下にクラス順に並んでいます。</p>' : ''}</section>
+  return `<section><h2>${periodLabel(period)}の結果</h2>${needTerm}${partialNote()}${missingSetup()}${periodNote()}${pick}${isAll() ? '<p class="note">クラスごとに貼ります。</p>' : ''}</section>
 ${liveClasses(viewClasses()).map(transferSection).join('')}
 <section><h2>一覧を CSV で書き出す</h2>
 <p><label><input type="checkbox" data-act="csvNotes"${csvNotes ? ' checked' : ''}> 生徒ごとの設定とメモの列も入れる</label></p>
-<p><button data-act="csv">${periodLabel(period)}の CSV(${wholes().length > 1 ? esc(gradeView().label) : '全クラス'})を保存</button> <button data-act="csvAll">全期間の評定一覧 CSV を保存</button> <span class="note">Excel でそのまま開けます。「校務に入力しない」の生徒も含みます。</span></p></section>`;
+<p><button data-act="csv">${periodLabel(period)}の CSV(${wholes().length > 1 ? esc(gradeView().label) : '全クラス'})を保存</button> <button data-act="csvAll">全期間の評定一覧 CSV を保存</button> <span class="note">「校務に入力しない」の生徒も含みます。</span></p></section>`;
 }
 /* 学年末と調査書で参考に並べる学期。計算に使わない学期も見せる */
 const refTerms = () => (isTermKey(period) ? [] : periodTerms(data.settings, 'year'));
@@ -38,10 +38,11 @@ function periodNote() {
   const fixed = periodMethod(data.settings, period) === 'scores' && viewStudents().some(s => ev(s).marks.includes('学期の手直しは反映なし'));
   return `<p class="note">${names} を対象に、${periodMethod(data.settings, period) === 'average' ? '学期の平均' : '得点をまとめて判定'}で出しています。変えるときは「基準の設定」で選びます。</p>${fixed ? `<div class="alert">学期で手直しした生徒がいます。${periodLabel(period)}は得点から計算していて、手直しは反映していません。要確認の一覧で確かめてください。</div>` : ''}`;
 }
-const namesText = list => list.map(x => esc(noOf(x.st) + ' ' + x.st.name)).join('、');
+const goPlain = to => `<button data-act="go" data-to="${to}">${tabName(to)}へ</button>`;
+const namesText = (list, add = () => '') => list.map(x => esc(noOf(x.st) + ' ' + x.st.name) + add(x)).join('、');
 /* 人数が多いときは、人数でまとめる */
 const NAMES_MAX = 8;
-const namesShort = (list, total) => (list.length <= NAMES_MAX ? namesText(list) : list.length === total ? `全員(${total}人)` : `${list.length}人<details><summary>氏名を見る</summary>${namesText(list)}</details>`);
+const namesShort = (list, total, add) => (list.length <= NAMES_MAX ? namesText(list, add) : list.length === total ? `全員(${total}人)` : `${list.length}人<details><summary>氏名を見る</summary>${namesText(list)}</details>`);
 const nameOfRow = st => `${esc(noOf(st))} ${esc(st.name)}${isAway(st) ? `(${awayText(st)})` : ''}`;
 /* 「貼る前に確かめること」。all はクラス全員の結果、sent は貼る生徒の結果 */
 function transferWarnings(c, all, sent) {
@@ -51,17 +52,29 @@ function transferWarnings(c, all, sent) {
   /* 基準の知らせは、いちばん上のクラスにだけ出す */
   const askCuts = !data.settings.cutsOk && c === liveClasses(viewClasses()).find(x => !isEmptyClass(x));
   return [
-    askCuts && `基準がアプリの初めの値のままです(${cutsText()})。学校の基準と同じか確かめてください。 <button data-act="go" data-to="settings">基準を変える</button> <button data-act="cutsOk">この基準で使う</button>`,
-    doing.length && `まだ入力中のもの: ${esc(openText(doing))}。`,
-    unchecked && `要確認でまだ確認していない生徒が ${unchecked}人います。`,
-    missing.length && `得点が未入力の生徒: ${namesShort(missing, here.length)}。未入力は計算から外しているので、評価が実際と違うことがあります。`,
-    empty.length && `評価か評定が空欄のまま貼り付ける生徒: ${namesShort(empty, sent.length)}。校務側の同じ欄が空で上書きされないか確かめてください。`
+    askCuts && `基準が初めの値のままです(${cutsText()})。学校の基準と同じですか。 <button data-act="go" data-to="settings">基準を変える</button> <button data-act="cutsOk">この基準で使う</button>`,
+    doing.length && `まだ入力中のもの: ${esc(openText(doing))}。 ${goPlain('scores')}`,
+    unchecked && `要確認でまだ確認していない生徒が ${unchecked}人います。 ${goPlain('check')}`,
+    missing.length && `点が未入力の生徒: ${namesShort(missing, here.length, x => `(${esc(shortNames(missingItems(x.st).map(itemTitle)))})`)}。 <button data-act="scoreGo" data-id="${missing[0].st.id}" data-item="${missingItems(missing[0].st)[0].id}">点を入れる</button>`,
+    empty.length && `評価が空欄の生徒: ${namesShort(empty, sent.length)}。校務の欄も空になります。`
   ].filter(Boolean);
 }
 /* 校務に入力しない生徒の所で区切ったコピー */
 const transferBlockList = (c, order) => transferBlocks(order.list).map((b, i) => (b.skip
   ? `<div class="skiprow">この行には貼らない: ${nameOfRow(b.student)}</div>`
-  : `<div class="block"><button data-act="copyBlock" data-class="${c.id}" data-i="${i}">この区切りをコピー</button><span>${nameOfRow(b.list[0])} 〜 ${nameOfRow(b.list[b.list.length - 1])}(${b.list.length}行)</span></div>`)).join('');
+  : `<div class="block"><button data-act="copyBlock" data-class="${c.id}" data-i="${i}">この区切りをコピー</button><span>${nameOfRow(b.list[0])} 〜 ${nameOfRow(b.list[b.list.length - 1])}(${b.list.length}行)</span>${b.list.every(s => copyOf(c, s) === 'same') ? '<span class="note">コピー済み</span>' : ''}</div>`)).join('');
+/* 校務に入力しない生徒がいるとき、校務の画面にその行があるかを聞いて、貼り方を決める。答えは組ごとに覚える(c.skipRow) */
+function askRows(c, skipped, sent, order) {
+  const names = skipped.map(x => `「${esc(noOf(x.st))} ${esc(x.st.name)}」`), one = skipped.length === 1;
+  const parts = transferBlocks(order.list), n = parts.filter(b => !b.skip).length, after = parts.slice(parts.findIndex(b => b.skip)).find(b => !b.skip);
+  const why = uniq(skipped.map(x => (isAway(x.st) ? awayText(x.st) : FLAGS.skip.label))).map(t => `「${t}」`).join('');
+  const yes = one ? (n > 1 ? `${esc(skipped[0].st.name)}の前と後ろに分けてコピー` : `${esc(skipped[0].st.name)}の行をよけてコピー`) : n > 1 ? `${n}つに分けてコピー` : 'その行をよけてコピー';
+  const off = chosenColumns().length && sent.length ? '' : ' disabled', on = v => (c.skipRow === v ? ' class="primary"' : '');
+  return `<div class="ask"><b>校務の入力画面に${one || names.length <= 3 ? names.join('') : `${names[0]}など${names.length}人`}の行はありますか</b>
+<p><button${on('no')} data-act="copyAll" data-class="${c.id}"${off}>行がない: ${sent.length}行をまとめてコピー</button> <button${on('yes')} data-act="rowsYes" data-class="${c.id}"${off}>${one ? '行がある' : '1人でもある'}: ${yes}</button></p>
+<p class="note">${why}の生徒です。${after ? `行があるのにまとめて貼ると、${esc(noOf(after.list[0]))}番からあとが${one ? '1行' : ''}ずれます。` : ''}</p>
+${c.skipRow === 'yes' ? transferBlockList(c, order) : ''}</div>`;
+}
 /* 交流の生徒の、校務での位置を選ぶ欄 */
 function transferGuests(c, order, apart) {
   /* 授業を受けていない生徒も、校務の一覧に行があれば、その行に貼らないように位置を選べるようにする */
@@ -73,9 +86,9 @@ function transferGuests(c, order, apart) {
     return `<div class="block"><span>${nameOfRow(st)} <span class="note">${esc(st.home)}</span></span><label>校務での位置 <select data-act="guestAt" data-id="${st.id}">${option('', st.off ? '校務の一覧にいない' : '別に貼る', alone ? '' : st.after)}${options([...(st.krNo ? [['no', `番号の順(${st.krNo}番の位置)`]] : []), ['last', 'いちばん最後'], ...own.map(s => [s.id, `${s.no} ${s.name} の次`])], st.after)}</select></label>${copy}</div>`;
   };
   return `<div class="guests"><h3>交流の生徒 ${guests.length}人</h3>
-<p class="note">校務のこの学級の一覧に交流の生徒も並んでいるときは、その位置を選びます。番号を入れた生徒は「番号の順」も選べます。上のコピーに、同じ順番で入ります。並んでいないときは「別に貼る」のままにして、その生徒の画面に1人ずつ貼ります。</p>
+<p class="note">校務のこの学級の一覧に行があれば、その位置を選びます。なければ「別に貼る」のままにして、1人ずつ貼ります。</p>
 ${guests.map(row).join('')}
-${apart.length ? `<div class="alert bad">「別に貼る」の ${apart.length}人は、上のコピーに入っていません。校務の一覧の途中にこの生徒の行があると、まとめて貼ったとき、以降の生徒に別の人の成績が入ります。</div>` : ''}${idle ? `<p class="note">授業を受けていない生徒は、コピーに入りません。校務のこの学級の一覧に行があるときだけ、位置を選んでください。その行に貼らないように区切ります。</p>` : ''}</div>`;
+${apart.length ? `<div class="alert bad">「別に貼る」の ${apart.length}人は、上のコピーに入っていません。校務の一覧に行があるのにまとめて貼ると、あとの生徒の成績がずれます。</div>` : ''}${idle ? `<p class="note">授業を受けていない生徒は、校務の一覧に行があるときだけ位置を選びます。その行には貼りません。</p>` : ''}</div>`;
 }
 /* 貼る順に並べた表。「別に貼る」生徒は最後に出す */
 function transferTable(sent, apart) {
@@ -92,13 +105,13 @@ function transferSection(c) {
   const main = rowsOf(order.list), apart = rowsOf(order.apart).filter(x => !isAway(x.st));
   const sent = main.filter(stays), apartSent = apart.filter(stays), skipped = main.filter(x => !stays(x));
   const warns = transferWarnings(c, all, [...sent, ...apartSent]);
-  const copyLabel = skipped.length ? `校務に入力しない生徒を外して ${sent.length}行をコピー` : `${apart.length ? '交流の生徒を除く' : '全員'} ${sent.length}行をコピー`;
+  const copyLabel = `${apart.length ? '交流の生徒を除く' : '全員'} ${sent.length}行をコピー`;
   return `<section data-class="${c.id}">${heading(`${esc(c.name)} 校務への転記`, periodLabel(period) + (emptyTerms().length ? '、途中の結果' : ''))}
 <div class="pair"><div>
-${skipped.length ? `<div class="alert bad"><b>校務に入力しない生徒 ${skipped.length}人: ${namesText(skipped)}</b><br>校務の入力画面にこの生徒の行が残っている場合、まとめて貼ると以降の生徒に別の人の成績が入ります。その場合は下の「区切り」ごとに貼り付けてください。</div>` : ''}
+${skipped.length ? askRows(c, skipped, sent, order) : ''}
 ${warns.length ? `<div class="before"><b>貼る前に確かめること</b><ul>${warns.map(w => `<li>${w}</li>`).join('')}</ul></div>` : ''}
-<p><button class="primary" data-act="copyAll" data-class="${c.id}"${chosenColumns().length && sent.length ? '' : ' disabled'}>${copyLabel}</button> <span class="note">見出し・番号・氏名は含みません。並びは表と同じです。</span></p>
-${skipped.length ? `<h3>区切りごとに貼る</h3>${transferBlockList(c, order)}` : ''}${transferGuests(c, order, apart)}
+${skipped.length ? '' : `<p><button class="primary" data-act="copyAll" data-class="${c.id}"${chosenColumns().length && sent.length ? '' : ' disabled'}>${copyLabel}</button> <span class="note">表の評価だけをコピーします</span></p>`}
+${transferGuests(c, order, apart)}
 </div><div class="scroll">${transferTable(sent, apartSent)}</div></div>
 ${viewVerify(c)}</section>
 `;
@@ -158,16 +171,55 @@ async function copyText(text) {
     t.value = text; document.body.appendChild(t); t.select();
     ok = document.execCommand('copy'); t.remove();
   }
-  if (!ok) toast('コピーできませんでした。');
+  if (!ok) showFailure('コピーできませんでした。もう一度コピーのボタンを押してください。');
   return ok;
 }
-/* コピーしたあとの案内は、次の操作をするまで「いまここ」に出しておく */
-async function copyRows(list, next) {
-  if (!await copyText(tsv(list))) return;
-  copied = { rows: list.length, first: `${noOf(list[0])} ${list[0].name}`, next };
-  showNow();
+/* ---------- コピーした組を覚える ---------- */
+/* 組と期間ごとに、コピーした日と、そのときの生徒ごとの値を残す: c.copied[期間] = { day, rows: { 生徒の id: { 列: 値 } } } */
+const copyRecord = c => (c.copied || {})[period];
+const sentValue = (r, key) => (key === 'h' || r.vp[key] ? String(cellValue(r, key)) : null);
+/* 1人分が、コピーしたときと同じか: 'none'(まだ) / 'same' / 'changed' */
+function copyOf(c, s) {
+  const row = ((copyRecord(c) || {}).rows || {})[s.id];
+  if (!row) return 'none';
+  const r = ev(s);
+  return Object.entries(row).every(([key, v]) => { const now = sentValue(r, key); return now === null || now === v; }) ? 'same' : 'changed';
 }
-const classAfter = c => { const list = liveClasses(gradeView().classes); return (list[list.indexOf(c) + 1] || {}).id; };
+function rememberCopy(c, list) {
+  const keys = chosenColumns().map(k => k.key), old = (copyRecord(c) || { rows: {} }).rows;
+  /* 貼らないことにした生徒の分は、コピーし直したときに忘れる */
+  const rows = Object.fromEntries(Object.entries(old).filter(([id]) => c.students.some(s => s.id === id && !isOut(s))));
+  for (const s of list) { const r = ev(s); rows[s.id] = { ...rows[s.id], ...Object.fromEntries(keys.map(k => [k, sentValue(r, k)])) }; }
+  (c.copied || (c.copied = {}))[period] = { day: today(), rows };
+}
+/* 組のコピーの具合。kind は none(まだ) / old(あとで評価が変わった) / part(残りがある) / done。who は当てはまる生徒 */
+function copyState(c) {
+  const rec = copyRecord(c), day = rec && rec.day;
+  if (!rec) return { c, kind: 'none' };
+  const sending = c.students.filter(s => !isOut(s)), changed = sending.filter(s => copyOf(c, s) === 'changed');
+  if (changed.length) return { c, day, kind: 'old', who: changed, what: '評価' };
+  const gone = c.students.filter(s => s.skip && !isAway(s) && rec.rows[s.id]);
+  if (gone.length) return { c, day, kind: 'old', who: gone, what: '貼る生徒' };
+  /* 評価が1つもない生徒は、コピーが残っていると数えない */
+  const rest = sending.filter(s => { const r = ev(s); return copyOf(c, s) === 'none' && columns().some(k => cellValue(r, k.key) !== ''); });
+  return rest.length ? { c, day, kind: 'part', who: rest } : { c, day, kind: 'done' };
+}
+const copyClasses = () => liveClasses(gradeView().classes).filter(c => c.students.some(s => !isOut(s)));
+/* c の次に、まだコピーが済んでいない組。最後まで行ったら、はじめに戻って探す */
+function nextToCopy(c) {
+  const all = copyClasses(), i = all.indexOf(c);
+  return [...all.slice(i + 1), ...all.slice(0, Math.max(i, 0))].find(x => copyState(x).kind !== 'done');
+}
+/* コピーしたあとの案内は、次の操作をするまで「いまここ」に出しておく */
+async function copyRows(c, list, skipRow) {
+  if (!await copyText(tsv(list))) return;
+  if (skipRow) c.skipRow = skipRow;
+  rememberCopy(c, list);
+  const next = copyState(c).kind === 'done' && nextToCopy(c);
+  copied = { rows: list.length, first: `${noOf(list[0])} ${list[0].name}`, next: next && next.id };
+  changed(); renderKeepingFocus();
+}
+const classById = id => data.classes.find(c => c.id === id);
 
 /* ---------- 操作 ---------- */
 const transferChanges = {
@@ -176,9 +228,10 @@ const transferChanges = {
   csvNotes: el => { csvNotes = el.checked; return 'view'; }
 };
 const transferClicks = {
-  copyAll: el => { const c = data.classes.find(x => x.id === el.dataset.class); copyRows(transferOrder(c.students).list.filter(s => !isOut(s)), classAfter(c)); },
-  copyBlock: el => { const b = transferBlocks(transferOrder(data.classes.find(c => c.id === el.dataset.class).students).list)[el.dataset.i]; copyRows(b.list); },
-  copyGuest: el => copyRows([findStudent(el.dataset.id)]),
+  copyAll: el => { const c = classById(el.dataset.class), { list } = transferOrder(c.students); copyRows(c, list.filter(s => !isOut(s)), list.some(isOut) && 'no'); },
+  copyBlock: el => { const c = classById(el.dataset.class); copyRows(c, transferBlocks(transferOrder(c.students).list)[el.dataset.i].list); },
+  copyGuest: el => { const s = findStudent(el.dataset.id); copyRows(classOf(s), [s]); },
+  rowsYes: el => { classById(el.dataset.class).skipRow = 'yes'; changed(); },
   csv: () => download(fileLabel(periodLabel(period)) + '.csv', buildCsv(csvNotes), 'text/csv'),
   csvAll: () => download(fileLabel('評定一覧') + '.csv', buildRatingsCsv(), 'text/csv')
 };

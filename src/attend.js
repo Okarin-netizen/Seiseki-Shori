@@ -30,7 +30,8 @@ function viewAttend() {
 ${students.map((st, r) => `<tr data-row="${st.id}">${who(st)}${countCells(st)}${cells(st, r)}</tr>`).join('')}</table></div>`;
   /* 全クラスや、学年末・調査書では、回数だけを見せる */
   if (!c || !isTerm) return `<section>${title}
-<p class="note">回数の一覧です。出欠を入れるときは、上の「クラス」で学級を、「期間」で学期を選んでください。</p>
+${c ? '' : `<p class="pick"><span class="lead">出欠を入れる組</span>${viewClasses().map(x => `<button data-act="attClass" data-id="${x.id}">${esc(x.name)}</button>`).join(' ')}</p>`}
+${isTerm ? '' : `<p class="pick"><span class="lead">出欠を入れる学期</span>${termList().map(p => `<button data-act="attTerm" data-t="${p.key}">${p.label}</button>`).join(' ')}</p>`}
 ${hasLessons(viewClasses()) ? body('', () => '') : '<p>授業の日がまだありません。</p>'}</section>`;
   const list = lessonsOf(c, [Number(period)]);
   const add = `<p class="addrow"><b>授業の日を足す</b> <label>日付 <input type="date" id="lsDate" value="${today()}"></label> <label>校時 <select id="lsKoma">${komaOptions(0)}</select></label><button class="primary" data-act="lsAdd">この日を足す</button> <span class="note">校時は、同じ日に2時間あるときだけ選びます。</span></p>`;
@@ -91,6 +92,8 @@ const attendChanges = {
   lsTerm: el => { lessonById(el.dataset.id).term = Number(el.value); }
 };
 const attendClicks = {
+  attClass: el => { classId = el.dataset.id; autosave(); },
+  attTerm: el => { period = el.dataset.t; autosave(); },
   att: el => { const order = ['', ...Object.keys(ATTEND)]; putMark(el, order[(order.indexOf(el.dataset.m) + 1) % order.length]); return false; },
   lsAdd: () => {
     const date = $('#lsDate').value, koma = Number($('#lsKoma').value), c = cls();

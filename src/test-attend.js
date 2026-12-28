@@ -4,6 +4,7 @@ const read = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
 const C = new Function(read('core.js') + read('merge.js').split('/* ---------- 画面')[0] + ';return {defaultSettings,planMerge,attendStats,attendText,lessonText};')();
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
+const runImport = require('./test-import.js');
 const openFold = require('./test-open.js');
 
 // ---- 計算 ----
@@ -47,12 +48,13 @@ const added = p.data.classes.find(c => c.name === '9組'); assert.deepStrictEqua
   const marks = n => page.evaluate(i => { const l = lessonsOf(data.classes[0], [1, 2, 3]); const a = data.classes[0].students[i].attend || {}; return l.map(x => a[x.id] || '').join(','); }, n);
   const lines = ['学年\t組\t番号\t氏名'];
   for (const k of [1, 2]) for (let n = 1; n <= 35; n++) lines.push(`2\t${k}\t${n}\t架空 ${k}の${n}`);
-  await page.fill('#paste', lines.join('\n')); await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]');
+  await page.fill('#paste', lines.join('\n')); await page.click('[data-act=pasteRead]'); await runImport(page);
   await page.evaluate(() => { data.classes[0].students[34].moved = true; changed(); });
 
-  // 全クラスでは入力できず、クラスを選ぶよう知らせる
-  await tab('attend'); assert((await text('#main')).includes('上の「クラス」で学級を')); assert.strictEqual(await page.locator('[data-act=lsAdd]').count(), 0);
-  await page.selectOption('#classSel', { label: '1組' });
+  // 全クラスや学年末では入力できず、組と学期のボタンから選ぶ
+  await tab('attend'); assert.strictEqual(await page.locator('[data-act=lsAdd]').count(), 0);
+  await page.selectOption('#periodSel', 'year'); await page.click('[data-act=attTerm][data-t="1"]'); assert.strictEqual(await page.evaluate(() => period), '1');
+  await page.locator('[data-act=attClass]', { hasText: '1組' }).click(); assert.strictEqual(await page.evaluate(() => cls().name), '1組');
   const add = async (date, koma = '0') => { await page.fill('#lsDate', date); await page.selectOption('#lsKoma', koma); await page.click('[data-act=lsAdd]'); await page.waitForTimeout(50); };
   await add('2026-05-12'); await add('2026-04-14'); await add('2026-05-12', '2');
   assert.strictEqual(await page.locator('button.att[data-r="0"]').count(), 3);

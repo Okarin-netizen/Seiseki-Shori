@@ -2,6 +2,7 @@
 const fs = require('fs'), assert = require('assert'), path = require('path');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
+const runImport = require('./test-import.js');
 
 (async () => {
   const browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' } });
@@ -14,11 +15,11 @@ const { chromium } = require('playwright');
   const shot = name => page.screenshot({ path: path.join(tmp, name + '.png') });
   const wait = () => page.waitForTimeout(80);
   const read = async list => { await page.evaluate(t => startImport(t), ['学年\t組\t番号\t氏名', ...list].join('\n')); await wait(); };
-  const run = async () => { await page.click('[data-act=impRun]'); await wait(); };
+  const run = async () => { await runImport(page); await wait(); };
   const names = i => page.evaluate(k => data.classes[k].students.map(s => noOf(s) + s.name), i);
   const score = name => page.evaluate(n => { const s = allStudents(data).find(x => x.name === n); return s && s.scores.z; }, name);
-  const row = name => page.locator('table.ledger tr', { hasText: name }).last();
-  const chip = async (name, label) => { await row(name).locator('label.chip', { hasText: label }).click(); await wait(); };
+  const row = name => page.locator('table.people tbody', { hasText: name }).last();
+  const chip = async (name, label) => { await row(name).getByLabel(`${name}: ${label}`).click(); await wait(); };
   const pickClass = async label => { await page.selectOption('#classSel', { label }); await wait(); };
   const value = id => page.inputValue('#' + id);
 

@@ -14,8 +14,8 @@ function viewData() {
   const books = listBooks(), snaps = kept ? snapKeys(data.id).map(readEntry).filter(Boolean) : [];
   const count = m => `<td class="num">${m.n}人</td><td class="num">${m.m}個</td>`;
   return `<section><h2>ふだんは「ファイルに保存」だけ</h2>
-<p>入れた内容は、このブラウザに自動で残ります。区切りごとに、右上の「ファイルに保存」を押してください。</p>
-${fold('about', 'くわしい説明', '自動保存・ファイル・控え・パスワードの違い', `<table class="form explain">
+<p>入れた内容は自動で残ります。区切りごとに、右上の「ファイルに保存」を押してください。</p>
+${fold('about', 'くわしい説明', '保存・控え・パスワード', `<table class="form explain">
 <tr><th>自動保存</th><td>変えるたびに、このブラウザに残ります。次に開くと続きから使えます。ブラウザの履歴やデータを消すと、控えも一緒に消えます。</td></tr>
 <tr><th>ファイルに保存</th><td>パソコンや USB などに残します。別のPCでは「ファイルを開く」で読み込みます。同じファイルに上書きし、分けて残すときは「別名で保存」を使います。</td></tr>
 <tr><th>控え</th><td>間違えたときに前の状態へ戻すためのものです。変更している間は約10分ごとに、大きな操作では直前に、自動で残ります。残るのは新しい20回分と、それより前は1日1回分(10日分)までです。容量が足りないときは、古い控えから消えます。</td></tr>
@@ -26,11 +26,11 @@ ${books.length ? `<div class="scroll"><table><tr><th>データ</th><th class="nu
 ${books.map(b => `<tr${b.id === data.id ? ' class="now"' : ''}><td><b>${esc(b.meta.title || '名前なし')}</b>${b.meta.sample ? ' <span class="tag hold">見本</span>' : ''}</td>${count(b.meta)}<td>${timeText(b.meta.at)}</td><td>${b.meta.unsaved ? '未保存の変更あり' : b.meta.fileName ? '保存済み' : '—'}</td><td class="acts">${b.id === data.id ? '開いています' : `<button data-act="bookOpen" data-id="${esc(b.id)}">開く</button>`} <button class="danger" data-act="bookDel" data-id="${esc(b.id)}">消す</button></td></tr>`).join('')}</table></div>` : '<p>まだデータがありません。</p>'}
 <p><button data-act="bookNew">別の学年・教科のデータを作る(設定だけ写す)</button> <button data-act="newYear"${data.classes.length ? '' : ' disabled'}>新しい年度のデータを作る(設定と名簿だけ写す)</button></p></section>
 ${viewMerge()}
-<section>${fold('snaps', '前の状態に戻す', snaps.length ? `控え ${snaps.length}回分。押すと選べます` : 'まだ控えがありません', `<p class="note">「${esc(dataTitle() || '今のデータ')}」の控えです。戻したあとでも、戻す前の状態にまた戻せます。</p>
+<section>${fold('snaps', '前の状態に戻す', snaps.length ? `控え ${snaps.length}回分` : 'まだ控えがありません', `<p class="note">「${esc(dataTitle() || '今のデータ')}」の控えです。戻したあとでも、また元に戻せます。</p>
 ${snaps.length ? `<div class="scroll" style="max-height:50vh"><table><tr><th>日時</th><th>控えの内容</th><th class="num">生徒</th><th class="num">得点</th><th></th></tr>
 ${snaps.map(s => `<tr><td>${timeText(s.meta.at)}</td><td>${esc(s.meta.label)}</td>${count(s.meta)}<td><button data-act="snapOpen" data-key="${esc(s.key)}">この状態に戻す</button></td></tr>`).join('')}</table></div>` : '<p>まだ控えがありません。</p>'}`)}</section>
 <section><h2>このブラウザから消す</h2>
-<p class="note">共用のPCでは、ファイルに保存してから下のボタンを押し、タブを閉じてください。</p>
+<p class="note">共用のPCでは、ファイルに保存してから押し、タブを閉じてください。</p>
 <p><button class="danger" data-act="wipe">すべて消して最初から</button></p></section>`;
 }
 
@@ -50,7 +50,7 @@ const dataClicks = {
     const d = deepCopy(data);
     d.id = uid('d'); d.year = data.year ? String(Number(data.year) + 1) : schoolYear(new Date()); d.grade = ''; d.isSample = false;
     d.items = []; d.settings.pointCuts = {};
-    for (const c of d.classes) delete c.lessons;
+    for (const c of d.classes) { delete c.lessons; delete c.copied; }
     for (const c of d.classes) c.students = c.students.filter(s => !s.moved).map(s => Object.assign(newStudent(s.no, s.name), { sid: s.sid, skip: s.skip, off: s.off, kr: s.kr, ...(s.krNo ? { krNo: s.krNo } : {}) }, s.home ? { home: s.home } : {}));
     startData(d, true); tab = 'roster'; openTitle('grade');
     toast('新しい年度のデータを作りました。上の「年度」と「学年」を確かめてください。');

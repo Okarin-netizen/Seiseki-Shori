@@ -9,6 +9,6 @@ try {
     classId = old.classId; period = String(old.period || '1'); autosave();
     if (!storageBroken && readEntry(BOOK + data.id)) localStorage.removeItem(LEGACY);
   }
-} catch (e) { toast('控えを読めませんでした。保存したファイルを開いてください。'); }
+} catch (e) { failed = '控えを読めませんでした。保存したファイルを開いてください。'; }
 tab = data.classes.length ? 'scores' : 'roster';
 render();

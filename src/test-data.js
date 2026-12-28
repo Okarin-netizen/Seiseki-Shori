@@ -3,6 +3,7 @@ const fs = require('fs'), assert = require('assert'), path = require('path');
 const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
+const runImport = require('./test-import.js');
 const openFold = require('./test-open.js');
 
 (async () => {
@@ -20,7 +21,7 @@ const openFold = require('./test-open.js');
   const names = p => p.evaluate(() => data.classes.flatMap(c => c.students.map(s => s.name)));
   const books = p => p.evaluate(() => listBooks().map(b => b.meta.title).sort());
   const snaps = p => p.evaluate(() => snapKeys(data.id).map(k => readEntry(k).meta.label));
-  const roster = async (p, text) => { await p.click('[data-tab=roster]'); await openFold(p, 'read'); await p.fill('#paste', text); await p.click('[data-act=pasteRead]'); await p.click('[data-act=impRun]'); };
+  const roster = async (p, text) => { await p.click('[data-tab=roster]'); await openFold(p, 'read'); await p.fill('#paste', text); await p.click('[data-act=pasteRead]'); await runImport(p); };
   const save = async (p, name) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#btnSave').then(() => p.evaluate(() => { const b = document.querySelector('#passPlain'); if (b) b.click(); }))]); const to = path.join(tmp, name); await d.saveAs(to); return [to, d.suggestedFilename()]; };
 
   // 元に戻す、控えの一覧

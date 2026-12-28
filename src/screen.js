@@ -19,7 +19,7 @@ function showTabs() {
 /* いちばん上の年度・学年・教科。このデータが何の成績かを示す名札で、ふだんは文字だけを出す */
 function showTitle() {
   const blank = DATA_KEYS.filter(([k]) => !data[k].trim()).map(x => x[1]).join('・');
-  $('#titleText').innerHTML = [esc(dataTitle()), blank && `<span class="note">(${blank}は未入力)</span>`].filter(Boolean).join(' ');
+  $('#titleText').innerHTML = [esc(dataTitle()), blank && `<span class="note${data.classes.length ? ' needText' : ''}">(${blank}は未入力)</span>`].filter(Boolean).join(' ');
   $('#titleText').hidden = $('#titleEdit').hidden = titleOpen;
   $('#titleForm').hidden = !titleOpen;
   $('#subject').value = data.subject;
