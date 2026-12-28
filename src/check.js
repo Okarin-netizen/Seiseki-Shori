@@ -4,8 +4,8 @@ function gradeSelects(row) {
   const g = GRADES[data.settings.scale];
   const sel = (key, list, value, auto) => `<select data-act="override" data-id="${st.id}" data-key="${key}"><option value="">${auto ? '自動: ' + auto : '(空欄)'}</option>${options(list.map(x => [x, x]), value)}</select>`;
   const refs = refTerms().map(t => evTerm(st, t));
-  /* 1つの理由を1かたまりにして、途中で折り返さない */
-  const pen = (texts, button = '') => (texts.length ? `<div class="pen">${texts.map((t, i) => `<span class="note needText">${esc(t).replace('ちょうど', '<span class="keep">ちょうど</span>')}</span>${i ? '' : button}`).join(' ')}</div>` : '');
+  /* 狭い列でも言葉の途中で折れないように、折ってよい所(wbr)を決めておく */
+  const pen = (texts, button = '') => (texts.length ? `<div class="pen">${texts.map((t, i) => `<span class="note needText">${esc(t).replace(/\(|まで|より/g, '<wbr>$&').replace('ちょうど', '<wbr>ちょうど')}</span>${i ? '' : button}`).join(' ')}</div>` : '');
   return data.settings.viewpoints.map(v => {
     const x = r.vp[v.id], why = vpReasons(row, v);
     const byTerm = refs.length ? `<span class="note" title="${termsText(refTerms())}の評価">学期 ${refs.map(p => p.vp[v.id].grade || '—').join('・')}</span>` : '';
@@ -103,8 +103,8 @@ function viewCheck() {
   const filter = `<p><label>表示する生徒 <select data-act="checkFilter"><option value="">要確認の生徒(${marked.length}人)</option>${options([[EVERYONE, `全員(${everyone.length}人)`], ...REASONS.filter(n => having(n).length).map(n => [n, `${REASON_WORDS[n] || n}(${having(n).length}人)`])], checkFilter)}</select></label></p>`;
   return `<section>${heading(`${esc(viewName())}の要確認`, `${periodLabel(period)}、${marked.length}人のうち未確認 ${left}人`)}${partialNote()}${missingSetup()}${blankNote}
 ${refTerms().length ? `<p class="info">${periodLabel(period)}の評定は、「参考」の列の各学期の評定を見ながら選べます。要確認でない生徒も直すときは、「表示する生徒」を「全員」にしてください。${unusedTerms()}</p>` : ''}${HOWTO}${filter}
-${list.length ? `<div class="scroll"><table><tr><th title="付けたあとで点や評価が変わると、✓は外れます">確認済み</th>${classHead()}<th>番号 氏名</th><th>扱い</th><th>メモ / 直した理由</th>${data.settings.viewpoints.map(v => `<th class="vp">${esc(v.name)}</th>`).join('')}${refTerms().map(t => `<th class="ref">参考<br>${termLabel(t)}<br>評定</th>`).join('')}<th>${refTerms().length ? periodLabel(period) + '<br>' : ''}評定</th></tr>
-${list.map(x => `<tr><td style="text-align:center">${x.plain ? '' : `<input type="checkbox" data-act="checked" data-id="${x.st.id}"${isChecked(x) ? ' checked' : ''}>`}</td>${classCell(x.st)}<td>${sheetLink(x.st, `${noOf(x.st)} ${x.st.name}`)}</td>
+${list.length ? `<div class="scroll"><table class="checks${refTerms().length ? ' tight' : ''}"><tr><th title="付けたあとで点や評価が変わると、✓は外れます">確認済み</th>${classHead()}<th class="pin">番号 氏名</th><th>扱い</th><th>メモ / 直した理由</th>${data.settings.viewpoints.map(v => `<th class="vp">${esc(v.name)}</th>`).join('')}${refTerms().map(t => `<th class="ref">参考<br>${termLabel(t)}<br>評定</th>`).join('')}<th>${refTerms().length ? periodLabel(period) + '<br>' : ''}評定</th></tr>
+${list.map(x => `<tr><td style="text-align:center">${x.plain ? '' : `<input type="checkbox" data-act="checked" data-id="${x.st.id}"${isChecked(x) ? ' checked' : ''}>`}</td>${classCell(x.st)}<td class="pin">${sheetLink(x.st, `${noOf(x.st)} ${x.st.name}`)}</td>
 <td class="why">${settingSelects(x.st)}${attendNote(x.st)}</td>
 <td class="memo"><input data-act="memo" data-id="${x.st.id}" value="${esc(x.st.memo)}" placeholder="メモ"><input data-act="reason" data-id="${x.st.id}" value="${esc(stateOf(x.st).reason)}" placeholder="直した理由"></td>${gradeSelects(x)}</tr>`).join('')}
 </table></div>` : blank.length === viewClasses().length ? '' : '<p>確認が必要な生徒はいません。</p>'}</section>`;

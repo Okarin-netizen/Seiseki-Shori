@@ -8,16 +8,16 @@ const HOWTO = `<details><summary>よくある場面での操作(「保留」「�
 <tr><td>特別支援などで、校務には成績を入力しない</td><td>「校務に入力しない」を押す。評価は同じ基準で出て、校務に貼る表からだけ外れる</td></tr>
 <tr><td>出席数が気になる</td><td>「気になる」を押して、メモを書く</td></tr>
 <tr><td>1回だけ欠席した</td><td>「2 得点」の表で、そのマスに「免」と入れる</td></tr></table></details>`;
-/* 生徒に付ける印。名前と、付けると何が起きるか(名簿の表の見出しに出す) */
+/* 生徒に付ける印。名前と、付けると何が起きるか(名簿の表の見出しに、2行に分けて出す) */
 const FLAGS = {
-  hold: { label: '保留', note: () => `${periodLabel(period)}の評価を自動で出さない` },
-  skip: { label: '校務に入力しない', note: () => '評価は出し、貼る表から外す' },
-  flag: { label: '気になる', note: () => '「3 要確認」に出す' },
-  moved: { label: '転出', note: () => '名簿に残し、表から外す' }
+  hold: { label: '保留', note: () => [`${periodLabel(period)}の評価を`, '自動で出さない'] },
+  skip: { label: '校務に入力しない', note: () => ['評価は出し、', '貼る表から外す'] },
+  flag: { label: '気になる', note: () => ['「3 要確認」', 'に出す'] },
+  moved: { label: '転出', note: () => ['名簿に残し、', '表から外す'] }
 };
 const flagOn = (s, key) => (key === 'hold' ? stateOf(s).hold : s[key]);
 const flagBox = (s, key) => `<input type="checkbox" data-act="flagSel" data-key="${key}" data-id="${s.id}"${flagOn(s, key) ? ' checked' : ''}`;
-const flagHeads = () => Object.values(FLAGS).map(f => `<th class="flag">${f.label}<span class="note">${f.note()}</span></th>`).join('');
+const flagHeads = () => Object.values(FLAGS).map(f => `<th class="flag">${f.label}<span class="note">${f.note().map(t => `<span>${t}</span>`).join('')}</span></th>`).join('');
 const flagCells = s => Object.entries(FLAGS).map(([key, f]) => `<td class="flag"><label>${flagBox(s, key)} aria-label="${esc(s.name)}: ${f.label}"></label></td>`).join('');
 /* 直す欄(ed)と足す欄(add)の今の中身。打ちかけの字がなければ、初めの値 */
 const className = raw => { const t = raw.normalize('NFKC').trim(); return /^\d+$/.test(t) ? `${Number(t)}組` : t; };
@@ -36,9 +36,10 @@ function viewRoster() {
   /* 特別支援学級の名簿には、ここから交流学級に入れた生徒も続けて出す。続けて選べるように */
   const guests = c && isSupport(c) ? allStudents(data).filter(s => s.kr && s.home === c.name) : [], students = [...here, ...guests];
   const classList = `<datalist id="classNames">${data.classes.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>`;
+  const classBox = editId ? `<input id="edClass" list="classNames" value="${esc(fieldText('ed', 'Class'))}" size="5" aria-label="組">` : '';
   const row = s => s.id === editId
-    ? `<tr class="editing">${classCell(s)}<td><input id="edSid" value="${esc(fieldText('ed', 'Sid'))}" size="6" aria-label="学籍番号"></td><td>${s.kr ? '<span class="note">所属の番号</span> ' : ''}<input id="edNo" value="${esc(fieldText('ed', 'No'))}" size="4" aria-label="番号"></td><td><input id="edName" value="${esc(fieldText('ed', 'Name'))}" size="14" aria-label="氏名"></td><td colspan="5">組 <input id="edClass" list="classNames" value="${esc(fieldText('ed', 'Class'))}" size="8"></td><td class="acts"><button class="primary" data-act="stSave" data-id="${s.id}">保存</button> <button data-act="stCancel">やめる</button></td></tr>`
-    : `<tr${isSupportStudent(s) ? ' class="more"' : ''}>${classCell(s)}<td>${esc(s.sid || guestSid(s))}</td><td>${esc(noOf(s))}</td><td>${esc(s.name)}${isAway(s) ? ` <span class="tag skip">${awayText(s)}</span>` : ''}${s.kr ? ` <span class="note">交流 ${esc(s.home)} ${esc(s.no)}番</span>` : ''}</td>${flagCells(s)}<td class="memo"><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" aria-label="${esc(s.name)}のメモ"></td><td class="acts"><button class="link" data-act="stEdit" data-id="${s.id}">直す</button> <button class="danger" data-act="stDel" data-id="${s.id}">消す</button></td></tr>${isSupportStudent(s) ? `<tr class="ex">${isAll() ? '<td></td>' : ''}<td colspan="2"></td><td colspan="7">${exchangeControls(s, 'row')}</td></tr>` : ''}`;
+    ? `<tr class="editing">${isAll() ? `<td>${classBox}</td>` : ''}<td><input id="edSid" value="${esc(fieldText('ed', 'Sid'))}" size="6" aria-label="学籍番号"></td><td>${s.kr ? '<span class="note">所属の番号</span> ' : ''}<input id="edNo" value="${esc(fieldText('ed', 'No'))}" size="4" aria-label="番号"></td><td><input id="edName" value="${esc(fieldText('ed', 'Name'))}" size="14" aria-label="氏名"></td><td colspan="5">${isAll() ? '' : `組 ${classBox}`}</td><td class="acts"><button class="primary" data-act="stSave" data-id="${s.id}">保存</button> <button data-act="stCancel">やめる</button></td></tr>`
+    : `<tr${isSupportStudent(s) ? ' class="more"' : ''}>${classCell(s)}<td>${esc(s.sid || guestSid(s))}</td><td>${esc(noOf(s))}</td><td>${esc(s.name)}${isAway(s) ? ` <span class="tag skip">${awayText(s)}</span>` : ''}${s.kr ? ` <span class="note from">交流 ${esc(s.home)} ${esc(s.no)}番</span>` : ''}</td>${flagCells(s)}<td class="memo"><input data-act="memo" data-id="${s.id}" value="${esc(s.memo)}" aria-label="${esc(s.name)}のメモ"></td><td class="acts"><button class="link" data-act="stEdit" data-id="${s.id}">直す</button> <button class="danger" data-act="stDel" data-id="${s.id}">消す</button></td></tr>${isSupportStudent(s) ? `<tr class="ex">${isAll() ? '<td></td>' : ''}<td colspan="2"></td><td colspan="7">${exchangeControls(s, 'row')}</td></tr>` : ''}`;
   const moved = here.filter(s => s.moved).length;
   /* 「1組」のような名前でない学級は、特別支援学級かどうかを表の上で聞く */
   const special = c ? `<label><input type="checkbox" data-act="special"${isSupport(c) ? ' checked' : ''}> この学級は特別支援学級(生徒ごとに交流学級を選べます)</label>` : '', ask = c && !/^(\d年)?\d+組$/.test(c.name);
@@ -60,7 +61,7 @@ ${start ? '<div><h3>前の続きをする</h3><p class="note">保存した「.se
 ${mixed}</section>${viewSupport()}${table}`;
 }
 /* 「3 要確認」で使う、押して切り替える印 */
-const settingSelects = s => ['hold', 'skip', 'flag'].map(key => `<label class="chip" title="${FLAGS[key].note()}">${flagBox(s, key)}>${FLAGS[key].label}</label>`).join('');
+const settingSelects = s => `<span class="chips">${['hold', 'skip', 'flag'].map(key => `<label class="chip" title="${FLAGS[key].note().join('')}">${flagBox(s, key)}>${FLAGS[key].label}</label>`).join('')}</span>`;
 
 /* 番号の順の位置に入れる(番号が数字でなければ最後)。
    交流学級での番号が決まっていない交流の生徒は、ほかの生徒の後ろに、所属の番号の順で並べる */

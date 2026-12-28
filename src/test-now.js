@@ -135,7 +135,7 @@ const openFold = require('./test-open.js');
   assert(await page.evaluate(() => document.querySelector('table.cuts').getBoundingClientRect().right <= document.querySelectorAll('.sheet>div')[1].getBoundingClientRect().left)); await shot('settings');
 
   // 名簿: 印の意味は、付ける前から見出しに出ている。付けても行の高さは変わらない
-  await tab('roster'); const heads = await page.locator('.people th.flag').allInnerTexts();
+  await tab('roster'); const heads = (await page.locator('.people th.flag').allInnerTexts()).map(t => t.replace(/、\n/g, '、').replace('評価を\n', '評価を'));
   assert.deepStrictEqual(heads.map(t => t.split('\n')[0]), ['保留', '校務に入力しない', '気になる', '転出']); assert(heads[1].includes('評価は出し、貼る表から外す') && heads[0].includes('1学期の評価を自動で出さない'));
   const tall = () => page.locator('.people tbody').nth(1).evaluate(e => e.offsetHeight), before = await tall();
   await page.locator('[data-key=skip]').nth(1).check(); await wait(); assert.strictEqual(await tall(), before); assert.strictEqual(await page.evaluate(() => viewStudents()[1].skip), true);

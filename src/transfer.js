@@ -44,7 +44,7 @@ const namesText = (list, add = () => '') => list.map(x => esc(noOf(x.st) + ' ' +
 const NAMES_MAX = 8;
 const namesShort = (list, total, add) => (list.length <= NAMES_MAX ? namesText(list, add) : list.length === total ? `全員(${total}人)` : `${list.length}人<details><summary>氏名を見る</summary>${namesText(list)}</details>`);
 const nameOfRow = st => `${esc(noOf(st))} ${esc(st.name)}${isAway(st) ? `(${awayText(st)})` : ''}`;
-/* 「貼る前に確かめること」。all はクラス全員の結果、sent は貼る生徒の結果 */
+/* 「貼る前に確かめること」。1つずつ [文, ボタン]。all はクラス全員の結果、sent は貼る生徒の結果 */
 function transferWarnings(c, all, sent) {
   const here = all.filter(x => !isAway(x.st)), cols = chosenColumns();
   const unchecked = checkOfClass(c).filter(x => !isChecked(x)).length, doing = itemProgress(c).filter(x => x.doing);
@@ -52,13 +52,14 @@ function transferWarnings(c, all, sent) {
   /* 基準の知らせは、いちばん上のクラスにだけ出す */
   const askCuts = !data.settings.cutsOk && c === liveClasses(viewClasses()).find(x => !isEmptyClass(x));
   return [
-    askCuts && `基準が初めの値のままです(${cutsText()})。学校の基準と同じですか。 <button data-act="go" data-to="settings">基準を変える</button> <button data-act="cutsOk">この基準で使う</button>`,
-    doing.length && `まだ入力中のもの: ${esc(openText(doing))}。 ${goPlain('scores')}`,
-    unchecked && `要確認でまだ確認していない生徒が ${unchecked}人います。 ${goPlain('check')}`,
-    missing.length && `点が未入力の生徒: ${namesShort(missing, here.length, x => `(${esc(shortNames(missingItems(x.st).map(itemTitle)))})`)}。 <button data-act="scoreGo" data-id="${missing[0].st.id}" data-item="${missingItems(missing[0].st)[0].id}">点を入れる</button>`,
-    empty.length && `評価が空欄の生徒: ${namesShort(empty, sent.length)}。校務の欄も空になります。`
+    askCuts && [`基準が初めの値のままです(${cutsText()})。学校の基準と同じですか。`, `<button data-act="go" data-to="settings">基準を変える</button> <button data-act="cutsOk">この基準で使う</button>`],
+    doing.length && [`まだ入力中のもの: ${esc(openText(doing))}。`, goPlain('scores')],
+    unchecked && [`要確認でまだ確認していない生徒が ${unchecked}人います。`, goPlain('check')],
+    missing.length && [`点が未入力の生徒: ${namesShort(missing, here.length, x => `(${esc(shortNames(missingItems(x.st).map(itemTitle)))})`)}。`, `<button data-act="scoreGo" data-id="${missing[0].st.id}" data-item="${missingItems(missing[0].st)[0].id}">点を入れる</button>`],
+    empty.length && [`評価が空欄の生徒: ${namesShort(empty, sent.length)}。校務の欄も空になります。`]
   ].filter(Boolean);
 }
+const warnRow = ([text, buttons]) => `<li><span>${text}</span>${buttons ? `<span class="do">${buttons}</span>` : ''}</li>`;
 /* 校務に入力しない生徒の所で区切ったコピー */
 const transferBlockList = (c, order) => transferBlocks(order.list).map((b, i) => (b.skip
   ? `<div class="skiprow">この行には貼らない: ${nameOfRow(b.student)}</div>`
@@ -109,7 +110,7 @@ function transferSection(c) {
   return `<section data-class="${c.id}">${heading(`${esc(c.name)} 校務への転記`, periodLabel(period) + (emptyTerms().length ? '、途中の結果' : ''))}
 <div class="pair"><div>
 ${skipped.length ? askRows(c, skipped, sent, order) : ''}
-${warns.length ? `<div class="before"><b>貼る前に確かめること</b><ul>${warns.map(w => `<li>${w}</li>`).join('')}</ul></div>` : ''}
+${warns.length ? `<div class="before"><b>貼る前に確かめること</b><ul>${warns.map(warnRow).join('')}</ul></div>` : ''}
 ${skipped.length ? '' : `<p><button class="primary" data-act="copyAll" data-class="${c.id}"${chosenColumns().length && sent.length ? '' : ' disabled'}>${copyLabel}</button> <span class="note">表の評価だけをコピーします</span></p>`}
 ${transferGuests(c, order, apart)}
 </div><div class="scroll">${transferTable(sent, apartSent)}</div></div>

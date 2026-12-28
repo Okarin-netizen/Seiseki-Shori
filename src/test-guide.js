@@ -26,7 +26,7 @@ const openFold = require('./test-open.js');
   // 要確認: 足りない点と近い境を、その観点の下に書く
   await tab('check'); assert.strictEqual(await now(), 'いまここ 1組は、あと5人を確かめます。評価を見て、よければ左の□に✓を付けます');
   assert((await cell('月岡 そら', 0).innerText()).includes('点がありません(0/2項目)')); assert.strictEqual(await cell('月岡 そら', 1).locator('.pen').count(), 0);
-  const late = await cell('星野原 かえで', 2).innerText(); assert(late.includes('レポートが未入力') && late.includes('BとCの境(50%)ちょうど'), late); assert.strictEqual(await cell('星野原 かえで', 2).locator('.keep').count(), 1);
+  const late = await cell('星野原 かえで', 2).innerText(); assert(late.includes('レポートが未入力') && late.includes('BとCの境(50%)ちょうど'), late);
   /* 絞り込みの言葉は、表の赤い字とそろえる */
   const words = await text('[data-act=checkFilter]'); assert(!/材料が少ない|未入力あり|境界に近い/.test(words) && words.includes('点が少ない(') && words.includes('境に近い('), words); await shot('check');
   await cell('星野原 かえで', 2).locator('[data-act=scoreGo]').click(); await wait();
