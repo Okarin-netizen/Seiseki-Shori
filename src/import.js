@@ -65,7 +65,7 @@ function viewImport() {
   const removedNote = removed.length ? `<div class="alert bad">次の生徒は新しい名簿にないため、得点・出欠・設定ごと消えます: ${removed.join('、')}<br><label><input type="checkbox" id="impOk"> 消えてよい</label></div>` : '';
   const stay = plan.flatMap(p => p.stay.map(s => esc(p.name + ' ' + noOf(s) + ' ' + s.name)));
   const stayNote = stay.length ? `<p class="note">転出の生徒${stay.length}人(${stay.join('、')})は、新しい名簿になくても、得点ごと残します。</p>` : '';
-  const subjectBox = data.isSample || !data.subject.trim() ? `<p><label>教科 <input data-act="impSubject" class="${subject ? '' : 'need'}" value="${esc(st.subject || '')}" size="10" placeholder="例: 数学"></label>${subject ? '' : `<span class="needText">${st.asked ? '教科を入れてください。まだ決まっていなければ「あとで入れる」を押します。' : '教科がまだ入っていません。保存するファイルの名前に使います。'}</span> <button data-act="impLater">あとで入れる</button>`}</p>` : '';
+  const subjectBox = data.isSample || !data.subject.trim() ? `<p><label>教科 <input data-act="impSubject" class="${!subject && st.asked ? 'need' : ''}" value="${esc(st.subject || '')}" size="10" placeholder="例: 数学"></label>${subject ? '' : `<span class="note${st.asked ? ' needText' : ''}">${st.asked ? '教科を入れてください。まだ決まっていなければ「あとで入れる」を押します。' : '教科がまだ入っていません。保存するファイルの名前に使います。'}</span> <button data-act="impLater">あとで入れる</button>`}</p>` : '';
   return `<section id="import"><h2>${title}</h2>
 ${alert}${gradePicker()}${renamedPicker()}
 <p class="note">${counts.line}はじめの5人を出しています。青い見出しが、アプリの読み取り方です。</p>

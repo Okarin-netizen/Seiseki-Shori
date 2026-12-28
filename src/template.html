@@ -148,8 +148,9 @@ details[open]>summary{margin-bottom:8px}
 /* 知らせ。赤い囲みは、直すか確かめるまで進まないもの */
 .alert,.before,.info{border:1px solid transparent;background:var(--head);padding:7px 12px;margin:8px 0}
 .alert.bad{border-color:var(--pen);background:var(--paper)}.alert.bad>b:first-child{color:var(--pen)}
-.ask{border-left:4px solid var(--pen);padding:2px 0 2px 12px;margin:10px 0}.ask p{margin:6px 0}
-.before ul{margin:2px 0 0;padding-left:1.3em}
+.ask{border-left:4px solid var(--pen);padding:2px 0 2px 12px;margin:10px 0}.ask p{margin:6px 0}.ask p>button{margin:0 8px 4px 0}
+/* 確かめることは左、ボタンは右端にそろえる */
+.before ul{margin:4px 0 0;padding:0;list-style:none}.before li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-items:center;min-height:36px;padding:3px 0;border-top:1px solid var(--rule)}.before .do{display:flex;gap:6px}
 #notice .alert{max-width:none;margin:8px 0 0;padding:4px 12px;color:var(--ink)}#notice+*{margin:0}
 header:has(#notice .alert){padding-bottom:8px}header:has(#notice .alert) nav button{border-radius:3px}
 .tag{display:inline-block;border:1px solid var(--pen);color:var(--pen);background:var(--paper);border-radius:2px;padding:0 5px;font-size:12px;line-height:17px;margin-right:4px;font-weight:400}
@@ -199,9 +200,14 @@ button.att:hover{background:var(--accbg)}button.att:focus{outline:2px solid var(
 button.att[data-m="欠"]{background:var(--lo);color:var(--loink)}button.att[data-m="公"],button.att[data-m="停"]{background:var(--hi);color:var(--hiink)}button.att[data-m="外"]{background:#e9edf1;color:var(--sub);font-weight:400}
 td.why{white-space:normal;min-width:276px;max-width:276px}
 /* 評価の下に、確かめることを赤い字で書く */
-td.why2{white-space:normal;max-width:20em}td.why2>.note{white-space:nowrap}.keep{white-space:nowrap}.pen{line-height:1.5;min-width:6.5em}.pen .note{display:inline-block;margin-right:4px}
+td.why2{white-space:normal;max-width:20em}td.why2>.note{white-space:nowrap}.pen{line-height:1.5;min-width:8.2em;word-break:keep-all;overflow-wrap:anywhere}.pen .note{display:inline-block;margin-right:4px}
+/* 要確認の表は、1人の中で欄の上端をそろえる。列が多いときと狭い画面では、扱いのボタンを2段にする */
+.checks td{vertical-align:top;padding-top:10px;padding-bottom:6px}.checks td.why,.checks td.memo,.checks td.why2{padding-top:6px}
+.tight .chips{display:inline-grid;grid-template-columns:auto 1fr;padding-left:1px}.tight .chips .chip{text-align:center}.tight .chips .chip:nth-child(2){order:1;grid-column:1/-1;margin-top:-1px}.checks.tight td.why{min-width:0}.checks.tight td.memo input{width:13em}
+.checks .pin{position:sticky;left:0;background:var(--paper)}.checks th.pin{background:var(--head);z-index:2}
+@media(max-width:1200px){.checks .chips{display:inline-grid;grid-template-columns:auto 1fr;padding-left:1px}.checks .chips .chip{text-align:center}.checks .chips .chip:nth-child(2){order:1;grid-column:1/-1;margin-top:-1px}.checks td.why{min-width:0}.checks td.memo input,.checks.tight td.memo input{width:11em}.people .from{display:block}}
 /* 名簿の印。見出しに意味を書き、行は✓だけにする */
-th.flag,td.flag{text-align:center;padding:4px 8px}th.flag .note{display:block;font-size:12px;font-weight:400}td.flag label{display:block;margin:0;cursor:pointer}td.flag input{margin:0}
+th.flag,td.flag{text-align:center;padding:4px 8px}th.flag .note{display:block;font-size:12px;font-weight:400;line-height:1.35}th.flag .note span{display:block}td.flag label{display:block;margin:0;cursor:pointer}td.flag input{margin:0}
 .people tr.more>td{border-bottom:0}.people tr.ex>td{padding-top:0}.people tr.ex .exchange{margin-top:0}
 .people tbody:nth-of-type(5n)>tr:last-child>td{border-bottom:2px solid var(--rule2)}
 /* 書き込みの欄は、帳面に書くように下の線だけにする。メモが途中で切れない幅をとる */
@@ -218,8 +224,8 @@ tr.sum td{font-weight:700;background:var(--head);border-top:2px solid var(--rule
 /* 1人分の内訳は、評価と評定をいちばん大きく見せる。項目の表は、観点が変わっても列の位置をそろえる */
 .zero{color:var(--sub)}
 /* 成績一覧は、クラスが変わっても列の位置をそろえる */
-.marklist{table-layout:fixed}.marklist .no{width:6%}.marklist .name{width:14%}.marklist th.mid{padding:4px 2px}.marklist td{overflow-wrap:anywhere;white-space:normal}.marklist td.num{white-space:nowrap}.marklist th{word-break:auto-phrase}
-.marks{table-layout:fixed}.marks td.g{font-size:20px;padding:8px}.marks th{text-align:center}
+.marklist{table-layout:fixed}.marklist .no{width:6%}.marklist .name{width:14%}.marklist .remark{width:18%}.marklist th.mid{padding:4px 2px}.marklist td{overflow-wrap:anywhere;white-space:normal}.marklist td.num{white-space:nowrap}.marklist th{word-break:auto-phrase}
+.marks{table-layout:fixed}.marks td.g{font-size:20px;padding:8px}.marks th{text-align:center;word-break:auto-phrase}
 .parts{table-layout:fixed}.parts th.num{width:14%}.parts th.w{width:18%}.parts th.term{width:9%}
 .keys{display:flex;flex-wrap:wrap;gap:2px 18px}.keys b{color:var(--ink);margin-right:4px}
 #passBox{border:1px solid var(--rule2);border-radius:3px;padding:16px 20px;width:min(520px,calc(100vw - 32px));color:var(--ink)}#passBox::backdrop{background:rgba(30,60,90,.4)}#passBox p{margin:8px 0}
@@ -231,14 +237,14 @@ footer{padding:14px;text-align:center}
   body{background:#fff;font-size:12px;line-height:1.4}main{padding:0;max-width:none;min-height:0}
   section{border:0!important;padding:0;margin:0}.paper{max-width:none}.paper+.paper{break-before:page}
   .scroll{overflow:visible;max-height:none}th{position:static}thead{display:table-header-group}tr{break-inside:avoid}
-  .paper th,.paper td{border-color:#777!important;padding:1px 6px}.alert{border:1px solid #777}
+  .paper th,.paper td{border-top-color:#777!important;border-bottom-color:#777!important;padding:1px 6px}.alert{border:1px solid #777}
 }
 </style>
 </head>
 <body>
 <header>
   <div class="bar">
-    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.27.1)</span></h1>
+    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.27.2)</span></h1>
     <b id="titleText"></b><button class="link" id="titleEdit" data-act="titleEdit" title="年度・学年・教科を直す">直す</button>
     <span id="titleForm" hidden><label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
@@ -260,9 +266,10 @@ footer{padding:14px;text-align:center}
 <main id="main"></main>
 <input type="file" id="rosterFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
 <footer class="note">
-<div>ver 0.27.1 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.27.2 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary>更新履歴</summary>
 <table>
+<tr><td>ver 0.27.2</td><td>2026-12-28</td><td>見た目をそろえた。印刷した成績一覧と1人分の内訳に出ていた太い縦の線をなくした。画面を大きく表示しても、「1 名簿」の「直す」「消す」が隠れない。「3 要確認」は欄の上端をそろえ、赤い字が言葉の途中で折れない。「貼る前に確かめること」のボタンを右端にそろえた。名簿の取り込みで、教科の欄を打つ前から赤くしない</td></tr>
 <tr><td>ver 0.27.1</td><td>2026-12-28</td><td>分けてコピーするとき、1つ目を貼ったあとに残りの人数を「いまここ」で知らせるように。「3 要確認」の「表示する生徒」の言葉を、表の赤い字とそろえた</td></tr>
 <tr><td>ver 0.27.0</td><td>2026-12-28</td><td>説明書がなくても使えるように、迷いやすい8か所を直した。「1 名簿」の印は、表の見出しに意味を書き、行は✓を入れるだけに。「3 要確認」は、どの点が足りないか、どの境に近いかを、その評価の下に赤い字で出し、「点を入れる」でそのマスへ移れる。「4 結果・書き出し」は、コピーした組と日を覚え、保存や開き直しのあとも次のクラスを案内し、コピーのあとで評価が変わったら知らせる。「校務に入力しない」の生徒がいるときは、校務に行があるかを聞いて貼り方を決める。教科は名簿の取り込みで聞く。読めなかったときの知らせは、次の操作まで残す。説明の文を減らした。評価の計算は変わらない。前の版の保存ファイルもそのまま開ける</td></tr>
 <tr><td>ver 0.26.1</td><td>2026-12-28</td><td>生徒に付ける「飛ばす」の印を「校務に入力しない」に言いかえ。働きは同じで、前に付けた印もそのまま使える。「生徒ごとの設定とメモの列」を入れた CSV の「転記」の列は「校務への入力」(する・しない)に変更</td></tr>
