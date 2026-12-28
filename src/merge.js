@@ -48,7 +48,7 @@ function rejectReason(mine, d) {
   const bad = DATA_KEYS.filter(([k]) => plainText(d[k]) && plainText(mine[k]) && plainText(d[k]) !== plainText(mine[k]));
   return bad.length ? `${bad.map(([k, n]) => `${n}(${MINE}: ${mine[k]}、ファイル: ${d[k]})`).join('、')}が違います` : '';
 }
-const mergeWho = (st, cname) => `${cname} ${st.kr ? '交流' : ''}${st.no} ${st.name}`;
+const mergeWho = (st, cname) => `${cname} ${noOf(st)} ${st.name}`;
 const vpNameIn = (viewpoints, id) => (viewpoints.find(v => v.id === id) || { name: '観点なし' }).name;
 
 function mergeFile(job, label, d) {

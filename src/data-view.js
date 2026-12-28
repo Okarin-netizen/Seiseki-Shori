@@ -51,7 +51,7 @@ const dataClicks = {
     d.id = uid('d'); d.year = data.year ? String(Number(data.year) + 1) : schoolYear(new Date()); d.grade = ''; d.isSample = false;
     d.items = []; d.settings.pointCuts = {};
     for (const c of d.classes) delete c.lessons;
-    for (const c of d.classes) c.students = c.students.filter(s => !s.moved).map(s => Object.assign(newStudent(s.no, s.name), { sid: s.sid, skip: s.skip, off: s.off, kr: s.kr }, s.home ? { home: s.home } : {}));
+    for (const c of d.classes) c.students = c.students.filter(s => !s.moved).map(s => Object.assign(newStudent(s.no, s.name), { sid: s.sid, skip: s.skip, off: s.off, kr: s.kr, ...(s.krNo ? { krNo: s.krNo } : {}) }, s.home ? { home: s.home } : {}));
     startData(d, true); tab = 'roster'; openTitle('grade');
     toast('新しい年度のデータを作りました。上の「年度」と「学年」を確かめてください。');
   },

@@ -35,7 +35,7 @@ function scoreProblems(cols) {
 /* 今の選び方で何が入るか。描くたびに作り直すので、ほかのタブで変わった点にも合う */
 function scorePlan() {
   const st = scoreImport, cols = scoreColumns();
-  const people = data.classes.flatMap(c => c.students.map(s => ({ s, cname: c.name })));
+  const people = data.classes.flatMap(c => c.students.map(s => ({ s, cname: c.name, guestSid: guestSid(s, c) })));
   const all = matchScores(st.table.rows, people).map((m, n) => ({ ...m, n }));
   const ok = all.filter(m => m.student && !m.why);
   const use = ok.filter(m => !m.nameDiff || st.okNames[m.n]).map(m => ({ ...m, ...scoreCells(m, cols, st.exAbsent) }));

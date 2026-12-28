@@ -130,7 +130,7 @@ textarea{width:100%;min-height:92px}
 .chip{display:inline-block;border:1px solid var(--field);color:var(--sub);padding:1px 10px;margin:0 0 0 -1px;cursor:pointer;background:var(--paper);font-size:13px;position:relative}
 .chip input{position:absolute;opacity:0;width:1px;height:1px}
 .chip:hover{background:var(--accbg)}.chip:has(:focus-visible){outline:2px solid var(--acc);outline-offset:1px;z-index:1}
-.exchange{margin-top:4px}.takes{white-space:nowrap;margin-left:4px;font-size:13px}.takes .chip:first-of-type{margin-left:4px}
+.exchange{margin-top:4px}.guestNo{margin:0 6px 0 4px;white-space:nowrap}.guestNo input{width:3.4em;margin-right:3px;text-align:right}.takes{white-space:nowrap;margin-left:4px;font-size:13px}.takes .chip:first-of-type{margin-left:4px}
 .chip:has(:checked){background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
 summary{cursor:pointer}summary::marker{color:var(--acc)}summary:hover{color:var(--acc)}summary b{font-size:16px;margin-right:10px}
 details[open]>summary{margin-bottom:8px}
@@ -231,7 +231,7 @@ footer{padding:14px;text-align:center}
 <body>
 <header>
   <div class="bar">
-    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.25.0)</span></h1>
+    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.26.0)</span></h1>
     <b id="titleText"></b><button class="link" id="titleEdit" data-act="titleEdit" title="年度・学年・教科を直す">直す</button>
     <span id="titleForm" hidden><label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
@@ -253,9 +253,10 @@ footer{padding:14px;text-align:center}
 <main id="main"></main>
 <input type="file" id="rosterFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
 <footer class="note">
-<div>ver 0.25.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.26.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary>更新履歴</summary>
 <table>
+<tr><td>ver 0.26.0</td><td>2026-12-28</td><td>特別支援学級の生徒が、交流学級の何組何番で授業を受けているかを設定できるように。「1 名簿」の生徒の行で、交流学級の横に番号を入れると、その番号の順に並ぶ。同じ番号の生徒がいるときは、その場で知らせる。電子採点システム君の採点結果は、交流学級の組と番号の学籍番号でも結び付く。校務に貼る位置は「番号の順」も選べる</td></tr>
 <tr><td>ver 0.25.0</td><td>2026-12-27</td><td>画面の見やすさを、さらに3周見直した。名簿の読み込みで学年を選ぶと、見本の5人もその学年の生徒になる(前はほかの学年が出ることがあった)。採点結果の取り込みで、満点が空の欄を赤い枠で示す。まだ点が入っていないマスの黄色と、Cの色を濃くし、色の見え方が違う人にも見分けやすくした。成績一覧は、どのクラスも列の位置をそろえた。「基準の設定」の学期の欄を縦にそろえた。「よくある場面での操作」の言葉を、今のボタンに合わせた。計算と保存ファイルの形は変わらない</td></tr>
 <tr><td>ver 0.24.0</td><td>2026-12-27</td><td>画面の見やすさを、「伝わるデザイン」の考え方で直した。「基準の設定」「データと控え」「出欠」を開いているとき、その札が白くなり、どこにいるか分かる(前は字が読めなくなることがあった)。見る表は縦の線をなくし、数の見出しを数と同じ右にそろえた。見出しを大きくし、期間や人数は小さく添えた。名簿と要確認のメモは長くても切れにくくした。表の中の「消す」は灰色にし、赤は確かめる所に絞った。1人分の内訳は、評価と評定を大きく出す。計算と保存ファイルの形は変わらない</td></tr>
 <tr><td>ver 0.23.0</td><td>2026-12-26</td><td>年度の途中で名簿を直すとき、打った字や得点をなくしにくいように。生徒を直しかけ・足しかけのままほかの所を押しても、打った字が残る。新しい名簿で名字が変わった生徒は、同じ生徒かを聞いて、得点を引き継ぐ。「転出」の生徒は、新しい名簿になくても残す。1人足すときは、次の番号が初めから入り、学籍番号も同じ組と同じ作り方で付く</td></tr>

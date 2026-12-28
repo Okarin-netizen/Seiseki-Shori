@@ -70,10 +70,10 @@ function transferGuests(c, order, apart) {
   const row = st => {
     const alone = order.apart.includes(st);
     const copy = !alone || st.off ? '' : st.skip ? '<span class="tag skip">飛ばす</span>' : `<button data-act="copyGuest" data-id="${st.id}"${chosenColumns().length ? '' : ' disabled'}>この生徒をコピー</button>`;
-    return `<div class="block"><span>${nameOfRow(st)} <span class="note">${esc(st.home)}</span></span><label>校務での位置 <select data-act="guestAt" data-id="${st.id}">${option('', st.off ? '校務の一覧にいない' : '別に貼る', alone ? '' : st.after)}${options([['last', 'いちばん最後'], ...own.map(s => [s.id, `${s.no} ${s.name} の次`])], st.after)}</select></label>${copy}</div>`;
+    return `<div class="block"><span>${nameOfRow(st)} <span class="note">${esc(st.home)}</span></span><label>校務での位置 <select data-act="guestAt" data-id="${st.id}">${option('', st.off ? '校務の一覧にいない' : '別に貼る', alone ? '' : st.after)}${options([...(st.krNo ? [['no', `番号の順(${st.krNo}番の位置)`]] : []), ['last', 'いちばん最後'], ...own.map(s => [s.id, `${s.no} ${s.name} の次`])], st.after)}</select></label>${copy}</div>`;
   };
   return `<div class="guests"><h3>交流の生徒 ${guests.length}人</h3>
-<p class="note">校務のこの学級の一覧に交流の生徒も並んでいるときは、その位置を選びます。上のコピーに、同じ順番で入ります。並んでいないときは「別に貼る」のままにして、その生徒の画面に1人ずつ貼ります。</p>
+<p class="note">校務のこの学級の一覧に交流の生徒も並んでいるときは、その位置を選びます。番号を入れた生徒は「番号の順」も選べます。上のコピーに、同じ順番で入ります。並んでいないときは「別に貼る」のままにして、その生徒の画面に1人ずつ貼ります。</p>
 ${guests.map(row).join('')}
 ${apart.length ? `<div class="alert bad">「別に貼る」の ${apart.length}人は、上のコピーに入っていません。校務の一覧の途中にこの生徒の行があると、まとめて貼ったとき、以降の生徒に別の人の成績が入ります。</div>` : ''}${idle ? `<p class="note">授業を受けていない生徒は、コピーに入りません。校務のこの学級の一覧に行があるときだけ、位置を選んでください。その行を飛ばして貼れるように区切ります。</p>` : ''}</div>`;
 }
@@ -104,7 +104,7 @@ ${viewVerify(c)}</section>
 `;
 }
 const hasExchange = () => allStudents(data).some(s => s.kr || s.off);
-const exchangeText = s => [s.kr ? `所属 ${s.home}` : '', s.off ? '授業を受けていない' : ''].filter(Boolean).join('・');
+const exchangeText = s => [s.kr ? `所属 ${s.home}${s.krNo ? ` ${s.no}番` : ''}` : '', s.off ? '授業を受けていない' : ''].filter(Boolean).join('・');
 const hasMoved = () => allStudents(data).some(s => s.moved);
 /* 手で直した所の説明(「知識・技能: B→A」) */
 function fixedText(r) {
@@ -133,14 +133,14 @@ function buildCsv(withNotes) {
     return [...rates.map(x => (x === null ? '' : rateText(x))), ...vps.map(v => r.vp[v.id].grade || ''), r.hyotei || '', fixed, fixed || state.hold ? state.reason : ''];
   };
   const rows = [['期間', 'クラス', '学籍番号', '番号', '氏名', ...results, ...extras.flatMap(x => x.head)]];
-  for (const c of gradeView().classes) for (const st of c.students) rows.push([periodLabel(period), c.name, st.sid, st.no, st.name, ...cellsOf(st), ...extras.flatMap(x => x.cells(st, c))]);
+  for (const c of gradeView().classes) for (const st of c.students) rows.push([periodLabel(period), c.name, st.sid || guestSid(st, c), classNo(st) || st.no, st.name, ...cellsOf(st), ...extras.flatMap(x => x.cells(st, c))]);
   return toCsv(rows);
 }
 function buildRatingsCsv() {
   const periods = periodList(data.settings), extras = studentExtras();
   const rows = [['クラス', '学籍番号', '番号', '氏名', ...periods.map(p => p.label + ' 評定' + (emptyTerms(p.key).length ? '(途中)' : '')), ...extras.flatMap(x => x.head)]];
   for (const c of gradeView().classes) for (const st of c.students) {
-    rows.push([c.name, st.sid, st.no, st.name, ...periods.map(p => (isAway(st) ? '' : evaluatePeriod(st, data.items, data.settings, p.key).hyotei || '')), ...extras.flatMap(x => x.cells(st))]);
+    rows.push([c.name, st.sid || guestSid(st, c), classNo(st) || st.no, st.name, ...periods.map(p => (isAway(st) ? '' : evaluatePeriod(st, data.items, data.settings, p.key).hyotei || '')), ...extras.flatMap(x => x.cells(st))]);
   }
   return toCsv(rows);
 }
