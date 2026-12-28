@@ -179,7 +179,7 @@ function collectCells(job, file, { from, to }, items, lessons) {
   }
   for (const [id, mark] of Object.entries(from.attend || {})) if (lessons.has(id)) put(['attend', lessons.get(id).to], ATTEND[mark] && mark, `${lessons.get(id).text} 出欠`);
   put(['memo'], String(from.memo || ''), 'メモ');
-  for (const [k, text] of [['skip', '飛ばす'], ['flag', '気になる'], ['moved', '転出']]) put([k], !!from[k], text);
+  for (const [k, text] of [['skip', '校務に入力しない'], ['flag', '気になる'], ['moved', '転出']]) put([k], !!from[k], text);
   for (const period of job.periods) if ((from.periods || {})[period.key]) collectPeriod(job, file, { from, to }, period, put);
 }
 /* 期間ごとの保留・理由・手直し */

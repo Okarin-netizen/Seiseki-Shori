@@ -134,7 +134,7 @@ const openFold = require('./test-open.js');
 
   // 名簿: 印を付けた生徒の行にだけ、何が起きるかを出す
   await tab('roster'); const before = await page.locator('.ledger td .note').count(); await page.locator('[data-key=skip]').nth(1).check(); await wait();
-  assert.strictEqual(await page.locator('.ledger td .note').count(), before + 1); assert((await text('.ledger')).includes('飛ばす: 校務に貼る表から外します'));
+  assert.strictEqual(await page.locator('.ledger td .note').count(), before + 1); assert((await text('.ledger')).includes('校務に入力しない: 評価は出し、校務に貼る表からだけ外します'));
   await page.evaluate(() => { data.settings.report.terms = { 1: false, 2: false, 3: false }; period = 'report'; tab = 'result'; render(); }); assert((await text('#main')).includes('調査書に使う学期が選ばれていません'));
   assert.deepStrictEqual(errors, []);
   console.log('「いまここ」と打ち間違いのテスト OK 写真:', tmp);

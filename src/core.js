@@ -212,9 +212,9 @@ function findHeaderRow(rows) {
 }
 
 /* 要確認の並び順。先に見るものほど前 */
-const REASONS = ['保留', '保留の学期あり', '材料が少ない', '未入力あり', '学期の評価がそろわない', '手で直した', '学期の手直しは反映なし', '平均がちょうど中間', '飛ばす', '気になる', '合計点を換算', '境界に近い'];
+const REASONS = ['保留', '保留の学期あり', '材料が少ない', '未入力あり', '学期の評価がそろわない', '手で直した', '学期の手直しは反映なし', '平均がちょうど中間', '校務に入力しない', '気になる', '合計点を換算', '境界に近い'];
 function reasonsOf(student, state, result) {
-  return [...(state.hold ? ['保留'] : []), ...(student.skip ? ['飛ばす'] : []), ...(student.flag ? ['気になる'] : []), ...result.marks]
+  return [...(state.hold ? ['保留'] : []), ...(student.skip ? ['校務に入力しない'] : []), ...(student.flag ? ['気になる'] : []), ...result.marks]
     .sort((a, b) => REASONS.indexOf(a) - REASONS.indexOf(b));
 }
 
@@ -332,7 +332,7 @@ function nextSid(students, grade, klass, no) {
 /* 1人足すときの番号。いちばん大きい番号の次 */
 const nextNo = students => { const list = students.map(s => Number(classNo(s))).filter(n => n > 0); return list.length ? String(Math.max(...list) + 1) : ''; };
 
-/* 成績を付けない生徒(転出・交流学級で授業を受けていない)と、転記の表に入れない生徒(飛ばすも含む) */
+/* 成績を付けない生徒(転出・交流学級で授業を受けていない)と、転記の表に入れない生徒(「校務に入力しない」も含む) */
 const isAway = student => !!(student.moved || student.off);
 const isOut = student => !!(student.skip || isAway(student));
 
@@ -378,7 +378,7 @@ function transferOrder(students) {
   return { list: [...list, ...last], apart };
 }
 
-/* 転記を飛ばす生徒の位置で区切る */
+/* 校務に入力しない生徒の位置で区切る */
 function transferBlocks(students) {
   const out = [];
   let cur = null;
