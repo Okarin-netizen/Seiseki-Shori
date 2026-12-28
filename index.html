@@ -196,7 +196,7 @@ p.legend{margin:8px 0 0;max-width:none}.lead{margin-right:12px}.key{display:inli
 button.att{display:block;width:100%;min-width:38px;height:27px;border:0;border-radius:0;background:transparent;padding:0;font-weight:700}
 button.att:hover{background:var(--accbg)}button.att:focus{outline:2px solid var(--acc);outline-offset:-2px}
 button.att[data-m="欠"]{background:var(--lo);color:var(--loink)}button.att[data-m="公"],button.att[data-m="停"]{background:var(--hi);color:var(--hiink)}button.att[data-m="外"]{background:#e9edf1;color:var(--sub);font-weight:400}
-td.why{white-space:normal;min-width:232px;max-width:232px}td.why .tag{margin-top:4px}
+td.why{white-space:normal;min-width:276px;max-width:276px}td.why .tag{margin-top:4px}
 /* 書き込みの欄は、帳面に書くように下の線だけにする。メモが途中で切れない幅をとる */
 td.memo input{display:block;width:15em;border-width:0 0 1px;border-radius:0;background:transparent;padding:0 4px;height:25px}td.memo input:hover,td.memo input:focus{border-color:var(--acc);background:var(--accbg)}
 td.acts{white-space:nowrap}
@@ -231,7 +231,7 @@ footer{padding:14px;text-align:center}
 <body>
 <header>
   <div class="bar">
-    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.26.0)</span></h1>
+    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.26.1)</span></h1>
     <b id="titleText"></b><button class="link" id="titleEdit" data-act="titleEdit" title="年度・学年・教科を直す">直す</button>
     <span id="titleForm" hidden><label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
@@ -253,9 +253,10 @@ footer{padding:14px;text-align:center}
 <main id="main"></main>
 <input type="file" id="rosterFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
 <footer class="note">
-<div>ver 0.26.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.26.1 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary>更新履歴</summary>
 <table>
+<tr><td>ver 0.26.1</td><td>2026-12-28</td><td>生徒に付ける「飛ばす」の印を「校務に入力しない」に言いかえ。働きは同じで、前に付けた印もそのまま使える。「生徒ごとの設定とメモの列」を入れた CSV の「転記」の列は「校務への入力」(する・しない)に変更</td></tr>
 <tr><td>ver 0.26.0</td><td>2026-12-28</td><td>特別支援学級の生徒が、交流学級の何組何番で授業を受けているかを設定できるように。「1 名簿」の生徒の行で、交流学級の横に番号を入れると、その番号の順に並ぶ。同じ番号の生徒がいるときは、その場で知らせる。電子採点システム君の採点結果は、交流学級の組と番号の学籍番号でも結び付く。校務に貼る位置は「番号の順」も選べる</td></tr>
 <tr><td>ver 0.25.0</td><td>2026-12-27</td><td>画面の見やすさを、さらに3周見直した。名簿の読み込みで学年を選ぶと、見本の5人もその学年の生徒になる(前はほかの学年が出ることがあった)。採点結果の取り込みで、満点が空の欄を赤い枠で示す。まだ点が入っていないマスの黄色と、Cの色を濃くし、色の見え方が違う人にも見分けやすくした。成績一覧は、どのクラスも列の位置をそろえた。「基準の設定」の学期の欄を縦にそろえた。「よくある場面での操作」の言葉を、今のボタンに合わせた。計算と保存ファイルの形は変わらない</td></tr>
 <tr><td>ver 0.24.0</td><td>2026-12-27</td><td>画面の見やすさを、「伝わるデザイン」の考え方で直した。「基準の設定」「データと控え」「出欠」を開いているとき、その札が白くなり、どこにいるか分かる(前は字が読めなくなることがあった)。見る表は縦の線をなくし、数の見出しを数と同じ右にそろえた。見出しを大きくし、期間や人数は小さく添えた。名簿と要確認のメモは長くても切れにくくした。表の中の「消す」は灰色にし、赤は確かめる所に絞った。1人分の内訳は、評価と評定を大きく出す。計算と保存ファイルの形は変わらない</td></tr>
@@ -504,9 +505,9 @@ function findHeaderRow(rows) {
 }
 
 /* 要確認の並び順。先に見るものほど前 */
-const REASONS = ['保留', '保留の学期あり', '材料が少ない', '未入力あり', '学期の評価がそろわない', '手で直した', '学期の手直しは反映なし', '平均がちょうど中間', '飛ばす', '気になる', '合計点を換算', '境界に近い'];
+const REASONS = ['保留', '保留の学期あり', '材料が少ない', '未入力あり', '学期の評価がそろわない', '手で直した', '学期の手直しは反映なし', '平均がちょうど中間', '校務に入力しない', '気になる', '合計点を換算', '境界に近い'];
 function reasonsOf(student, state, result) {
-  return [...(state.hold ? ['保留'] : []), ...(student.skip ? ['飛ばす'] : []), ...(student.flag ? ['気になる'] : []), ...result.marks]
+  return [...(state.hold ? ['保留'] : []), ...(student.skip ? ['校務に入力しない'] : []), ...(student.flag ? ['気になる'] : []), ...result.marks]
     .sort((a, b) => REASONS.indexOf(a) - REASONS.indexOf(b));
 }
 
@@ -624,7 +625,7 @@ function nextSid(students, grade, klass, no) {
 /* 1人足すときの番号。いちばん大きい番号の次 */
 const nextNo = students => { const list = students.map(s => Number(classNo(s))).filter(n => n > 0); return list.length ? String(Math.max(...list) + 1) : ''; };
 
-/* 成績を付けない生徒(転出・交流学級で授業を受けていない)と、転記の表に入れない生徒(飛ばすも含む) */
+/* 成績を付けない生徒(転出・交流学級で授業を受けていない)と、転記の表に入れない生徒(「校務に入力しない」も含む) */
 const isAway = student => !!(student.moved || student.off);
 const isOut = student => !!(student.skip || isAway(student));
 
@@ -670,7 +671,7 @@ function transferOrder(students) {
   return { list: [...list, ...last], apart };
 }
 
-/* 転記を飛ばす生徒の位置で区切る */
+/* 校務に入力しない生徒の位置で区切る */
 function transferBlocks(students) {
   const out = [];
   let cur = null;
@@ -1506,7 +1507,7 @@ function viewStats() {
   const mean = (g, i) => { const m = itemMean(g.list, i.id); return m.n ? `<td class="num" title="${m.n}人の平均"><b>${rateText(m.mean)}</b> <span class="note">${rateText(m.mean / i.max * 100)}%</span></td>` : '<td class="num">—</td>'; };
   const items = columnsOfItems();
   return `<section><h2>${periodLabel(period)}の評価と評定の人数</h2>${partialNote()}${missingSetup()}
-<p class="note">転出の生徒と、授業を受けていない生徒は数えません。「飛ばす」の生徒と、交流の生徒(交流学級に入れます)は数えます。割合は、空欄(保留など)を除いた人数に対するものです。</p>
+<p class="note">転出の生徒と、授業を受けていない生徒は数えません。「校務に入力しない」の生徒と、交流の生徒(交流学級に入れます)は数えます。割合は、空欄(保留など)を除いた人数に対するものです。</p>
 <div class="cards">${columns().map(table).join('')}</div></section>
 ${viewTrial(everyone, dist)}
 <section><h2>${periodLabel(period)}の項目ごとの平均点</h2>
@@ -1588,7 +1589,7 @@ function viewList() {
 ${liveClasses(viewClasses()).map(c => `<section class="paper"><h2>${paperTitle('成績一覧')} ${esc(c.name)}</h2>${partialNote()}
 <table class="wide ledger marklist"><thead><tr><th class="num no">番号</th><th class="name">氏名</th>${s.viewpoints.map(v => `<th class="mid" colspan="2">${esc(v.name)}</th>`).join('')}${refs.map(t => `<th class="mid">${termLabel(t)}<br>評定</th>`).join('')}<th class="mid">${refs.length ? periodLabel(period) + '<br>' : ''}評定</th><th class="name">備考</th></tr></thead>
 ${c.students.map(st => {
-    const r = ev(st), away = isAway(st), note = [awayText(st), !away && stateOf(st).hold ? '保留' : '', !away && st.skip ? '飛ばす' : '', !away && r.missing ? '未入力あり' : ''].filter(Boolean).join('、');
+    const r = ev(st), away = isAway(st), note = [awayText(st), !away && stateOf(st).hold ? '保留' : '', !away && st.skip ? '校務に入力しない' : '', !away && r.missing ? '未入力あり' : ''].filter(Boolean).join('、');
     const cells = away ? '<td></td>'.repeat(s.viewpoints.length * 2 + refs.length + 1)
       : s.viewpoints.map(v => { const x = r.vp[v.id]; return `<td class="num">${x.stats.rate === null ? '' : rateText(x.stats.rate) + '%'}</td><td class="g ${gradeClass(x.grade)}">${x.grade || '—'}${x.override ? '*' : ''}</td>`; }).join('') +
         refs.map(t => `<td class="g" style="font-weight:400">${evTerm(st, t).hyotei || '—'}</td>`).join('') + `<td class="g">${r.hyotei || '—'}${r.hyoteiOverride ? '*' : ''}</td>`;
@@ -1624,7 +1625,7 @@ ${t.apart.length ? `<div class="info">交流の生徒 ${who(t.apart)} は、${t.
 ${t.missing.length ? `<div class="alert bad">貼った表に見つからない生徒: ${who(t.missing)}</div>` : ''}
 ${t.unknown.length ? `<div class="alert bad">アプリの名簿と結べない行: ${esc(t.unknown.join('、'))}</div>` : ''}
 ${t.nameDiff.length ? `<div class="alert bad">番号は合うが氏名が違う生徒: ${t.nameDiff.map(x => `${who([x.student])}(校務: ${esc(x.name)})`).join('、')}。同じ生徒か確かめてください。</div>` : ''}
-${d.outFilled.length ? `<div class="alert bad">「飛ばす」か「転出」の生徒の欄に、値が入っています: ${who(d.outFilled)}。別の生徒の成績ではないか確かめてください。</div>` : ''}
+${d.outFilled.length ? `<div class="alert bad">「校務に入力しない」か「転出」の生徒の欄に、値が入っています: ${who(d.outFilled)}。別の生徒の成績ではないか確かめてください。</div>` : ''}
 ${d.diffs.length ? `<div class="alert bad" data-verdict="diff"><b>違うマスが ${d.diffs.length}か所あります。</b></div><div class="scroll" style="max-height:40vh"><table><tr><th>番号</th><th>氏名</th><th>列</th><th>アプリ</th><th>校務</th></tr>${d.diffs.map(x => `<tr><td>${esc(x.student.no)}</td><td>${esc(x.student.name)}</td><td>${esc(label[x.key])}</td><td class="g">${show(x.app)}</td><td class="g">${show(x.school)}</td></tr>`).join('')}</table></div>` : ''}`;
 }
 
@@ -1836,7 +1837,7 @@ function collectCells(job, file, { from, to }, items, lessons) {
   }
   for (const [id, mark] of Object.entries(from.attend || {})) if (lessons.has(id)) put(['attend', lessons.get(id).to], ATTEND[mark] && mark, `${lessons.get(id).text} 出欠`);
   put(['memo'], String(from.memo || ''), 'メモ');
-  for (const [k, text] of [['skip', '飛ばす'], ['flag', '気になる'], ['moved', '転出']]) put([k], !!from[k], text);
+  for (const [k, text] of [['skip', '校務に入力しない'], ['flag', '気になる'], ['moved', '転出']]) put([k], !!from[k], text);
   for (const period of job.periods) if ((from.periods || {})[period.key]) collectPeriod(job, file, { from, to }, period, put);
 }
 /* 期間ごとの保留・理由・手直し */
@@ -2463,17 +2464,17 @@ const settingsClicks = {
 };
 
 /* 「1 名簿」の画面と、生徒を1人ずつ直す・足す操作 */
-const HOWTO = `<details><summary>よくある場面での操作(保留・飛ばす・気になるの使い分け)</summary><table>
+const HOWTO = `<details><summary>よくある場面での操作(「保留」「校務に入力しない」「気になる」の使い分け)</summary><table>
 <tr><th>場面</th><th>操作</th></tr>
 <tr><td>長欠でほとんど受けていない</td><td>「保留」を押す。得点の入力は不要</td></tr>
 <tr><td>長欠だが一部は受けている</td><td>「2 得点」の「まとめて「免」にする」で、受けていない項目を「免」にする</td></tr>
 <tr><td>特別支援の生徒が、交流学級で授業を受けている</td><td>「1 名簿」の生徒の行で、交流学級の組を選び、番号を入れる。その学級の生徒と一緒に成績を付けられる</td></tr>
 <tr><td>特別支援の生徒が、交流学級で授業を受けていない</td><td>「1 名簿」の生徒の行で、授業を「受けていない」にする。交流学級の名簿に残したまま、成績の対象から外れる</td></tr>
-<tr><td>特別支援で、校務には入力しない</td><td>「飛ばす」を押す。基準と判定は同じ</td></tr>
+<tr><td>特別支援などで、校務には成績を入力しない</td><td>「校務に入力しない」を押す。評価は同じ基準で出て、校務に貼る表からだけ外れる</td></tr>
 <tr><td>出席数が気になる</td><td>「気になる」を押して、メモを書く</td></tr>
 <tr><td>1回だけ欠席した</td><td>「2 得点」の表で、そのマスに「免」と入れる</td></tr></table></details>`;
 /* 保留などを付けた生徒の行にだけ、何が起きるかを出す */
-const FLAG_NOTES = { hold: () => `保留: ${periodLabel(period)}の評価を自動で出しません`, skip: () => '飛ばす: 校務に貼る表から外します', flag: () => '気になる: 「3 要確認」に出します', moved: () => '転出: 名簿に残し、要確認と校務に貼る表から外します' };
+const FLAG_NOTES = { hold: () => `保留: ${periodLabel(period)}の評価を自動で出しません`, skip: () => '校務に入力しない: 評価は出し、校務に貼る表からだけ外します', flag: () => '気になる: 「3 要確認」に出します', moved: () => '転出: 名簿に残し、要確認と校務に貼る表から外します' };
 const flagOn = (s, key) => (key === 'hold' ? stateOf(s).hold : s[key]);
 const flagNotes = s => Object.keys(FLAG_NOTES).filter(k => flagOn(s, k)).map(k => `<div class="note">${FLAG_NOTES[k]()}</div>`).join('');
 /* 直す欄(ed)と足す欄(add)の今の中身。打ちかけの字がなければ、初めの値 */
@@ -2517,7 +2518,7 @@ ${start ? '<div><h3>前の続きをする</h3><p class="note">保存した「.se
 ${mixed}</section>${viewSupport()}${table}`;
 }
 const movedChip = s => `<label class="chip" title="${FLAG_NOTES.moved()}"><input type="checkbox" data-act="flagSel" data-key="moved" data-id="${s.id}"${s.moved ? ' checked' : ''}>転出</label>`;
-const settingSelects = s => [['hold', '保留'], ['skip', '飛ばす'], ['flag', '気になる']].map(([key, label]) => `<label class="chip" title="${FLAG_NOTES[key]()}"><input type="checkbox" data-act="flagSel" data-key="${key}" data-id="${s.id}"${flagOn(s, key) ? ' checked' : ''}>${label}</label>`).join('');
+const settingSelects = s => [['hold', '保留'], ['skip', '校務に入力しない'], ['flag', '気になる']].map(([key, label]) => `<label class="chip" title="${FLAG_NOTES[key]()}"><input type="checkbox" data-act="flagSel" data-key="${key}" data-id="${s.id}"${flagOn(s, key) ? ' checked' : ''}>${label}</label>`).join('');
 
 /* 番号の順の位置に入れる(番号が数字でなければ最後)。
    交流学級での番号が決まっていない交流の生徒は、ほかの生徒の後ろに、所属の番号の順で並べる */
@@ -3112,7 +3113,7 @@ function scoreGrid(students) {
   const itemHead = cols.map((i, n) => `<th class="${lastOfVp(cols, n)}">${esc(i.name)}<br><span class="note">${isTerm ? '' : termLabel(i.term) + ' '}/${i.max}<span data-head="${i.id}">${headText(i)}</span></span></th>`).join('');
   const gradeHead = vps.map(v => `<th><b>${esc(v.name)}</b>${fullPoints(v.id) ? '' : `<br><span class="note">${countOf(v) ? '参考だけ' : '項目なし'}</span>`}</th>`).join('');
   const lacking = vps.some(v => !fullPoints(v.id));
-  const row = (st, r) => `<tr data-row="${st.id}"><td class="who">${esc(fullName(st))}${tag(stateOf(st).hold, 'hold', '保留')}${tag(st.skip, 'skip', '飛ばす')}${tag(st.moved, 'skip', '転出')}</td>
+  const row = (st, r) => `<tr data-row="${st.id}"><td class="who">${esc(fullName(st))}${tag(stateOf(st).hold, 'hold', '保留')}${tag(st.skip, 'skip', '校務に入力しない')}${tag(st.moved, 'skip', '転出')}</td>
 ${cols.map((i, n) => `<td class="in ${lastOfVp(cols, n)} ${cellClass(st, i.id)}"><input class="score" data-r="${r}" data-c="${n}" data-item="${i.id}" data-id="${st.id}" value="${esc(cellText(st, i.id))}"></td>`).join('')}
 ${gradeCells(st)}</tr>`;
   return `<div class="scroll tall"><table id="grid"><thead><tr><th class="who" rowspan="2">${isAll() ? '組 ' : ''}番号 氏名</th>
@@ -3445,7 +3446,7 @@ function viewCheck() {
 <p>評価を見て、よければ左の□に✓を付けます。直すときは評価を選び直します。</p>${refTerms().length ? `<p class="info">${periodLabel(period)}の評定は、「参考」の列の各学期の評定を見ながら選べます。要確認でない生徒も直すときは、「表示する生徒」を「全員」にしてください。${unusedTerms()}</p>` : ''}${HOWTO}${filter}
 ${list.length ? `<div class="scroll"><table><tr><th title="付けたあとで点や評価が変わると、✓は外れます">確認済み</th>${classHead()}<th>番号 氏名</th><th>扱い / 理由</th><th>メモ / 直した理由</th>${data.settings.viewpoints.map(v => `<th class="vp">${esc(v.name)}</th>`).join('')}${refTerms().map(t => `<th class="ref">参考<br>${termLabel(t)}<br>評定</th>`).join('')}<th>${refTerms().length ? periodLabel(period) + '<br>' : ''}評定</th></tr>
 ${list.map(x => `<tr><td style="text-align:center">${x.plain ? '' : `<input type="checkbox" data-act="checked" data-id="${x.st.id}"${isChecked(x) ? ' checked' : ''}>`}</td>${classCell(x.st)}<td>${sheetLink(x.st, `${noOf(x.st)} ${x.st.name}`)}</td>
-<td class="why">${settingSelects(x.st)}<br>${x.reasons.filter(m => !['保留', '飛ばす', '気になる'].includes(m)).map(m => `<span class="tag">${m}</span>`).join(' ')}${attendNote(x.st)}</td>
+<td class="why">${settingSelects(x.st)}<br>${x.reasons.filter(m => !['保留', '校務に入力しない', '気になる'].includes(m)).map(m => `<span class="tag">${m}</span>`).join(' ')}${attendNote(x.st)}</td>
 <td class="memo"><input data-act="memo" data-id="${x.st.id}" value="${esc(x.st.memo)}" placeholder="メモ"><input data-act="reason" data-id="${x.st.id}" value="${esc(stateOf(x.st).reason)}" placeholder="直した理由"></td>${gradeSelects(x.st, x.r)}</tr>`).join('')}
 </table></div>` : blank.length === viewClasses().length ? '' : '<p>確認が必要な生徒はいません。</p>'}</section>`;
 }
@@ -3490,7 +3491,7 @@ function viewTransfer() {
 ${liveClasses(viewClasses()).map(transferSection).join('')}
 <section><h2>一覧を CSV で書き出す</h2>
 <p><label><input type="checkbox" data-act="csvNotes"${csvNotes ? ' checked' : ''}> 生徒ごとの設定とメモの列も入れる</label></p>
-<p><button data-act="csv">${periodLabel(period)}の CSV(${wholes().length > 1 ? esc(gradeView().label) : '全クラス'})を保存</button> <button data-act="csvAll">全期間の評定一覧 CSV を保存</button> <span class="note">Excel でそのまま開けます。飛ばす生徒も含みます。</span></p></section>`;
+<p><button data-act="csv">${periodLabel(period)}の CSV(${wholes().length > 1 ? esc(gradeView().label) : '全クラス'})を保存</button> <button data-act="csvAll">全期間の評定一覧 CSV を保存</button> <span class="note">Excel でそのまま開けます。「校務に入力しない」の生徒も含みます。</span></p></section>`;
 }
 /* 学年末と調査書で参考に並べる学期。計算に使わない学期も見せる */
 const refTerms = () => (isTermKey(period) ? [] : periodTerms(data.settings, 'year'));
@@ -3524,24 +3525,24 @@ function transferWarnings(c, all, sent) {
     empty.length && `評価か評定が空欄のまま貼り付ける生徒: ${namesShort(empty, sent.length)}。校務側の同じ欄が空で上書きされないか確かめてください。`
   ].filter(Boolean);
 }
-/* 飛ばす生徒の所で区切ったコピー */
+/* 校務に入力しない生徒の所で区切ったコピー */
 const transferBlockList = (c, order) => transferBlocks(order.list).map((b, i) => (b.skip
-  ? `<div class="skiprow">ここは飛ばす: ${nameOfRow(b.student)}</div>`
+  ? `<div class="skiprow">この行には貼らない: ${nameOfRow(b.student)}</div>`
   : `<div class="block"><button data-act="copyBlock" data-class="${c.id}" data-i="${i}">この区切りをコピー</button><span>${nameOfRow(b.list[0])} 〜 ${nameOfRow(b.list[b.list.length - 1])}(${b.list.length}行)</span></div>`)).join('');
 /* 交流の生徒の、校務での位置を選ぶ欄 */
 function transferGuests(c, order, apart) {
-  /* 授業を受けていない生徒も、校務の一覧に行があれば、その行を飛ばすために位置を選べるようにする */
+  /* 授業を受けていない生徒も、校務の一覧に行があれば、その行に貼らないように位置を選べるようにする */
   const guests = c.students.filter(s => s.kr && !s.moved), idle = guests.filter(s => s.off && order.apart.includes(s)).length, own = c.students.filter(s => !s.kr);
   if (!guests.length) return '';
   const row = st => {
     const alone = order.apart.includes(st);
-    const copy = !alone || st.off ? '' : st.skip ? '<span class="tag skip">飛ばす</span>' : `<button data-act="copyGuest" data-id="${st.id}"${chosenColumns().length ? '' : ' disabled'}>この生徒をコピー</button>`;
+    const copy = !alone || st.off ? '' : st.skip ? '<span class="tag skip">校務に入力しない</span>' : `<button data-act="copyGuest" data-id="${st.id}"${chosenColumns().length ? '' : ' disabled'}>この生徒をコピー</button>`;
     return `<div class="block"><span>${nameOfRow(st)} <span class="note">${esc(st.home)}</span></span><label>校務での位置 <select data-act="guestAt" data-id="${st.id}">${option('', st.off ? '校務の一覧にいない' : '別に貼る', alone ? '' : st.after)}${options([...(st.krNo ? [['no', `番号の順(${st.krNo}番の位置)`]] : []), ['last', 'いちばん最後'], ...own.map(s => [s.id, `${s.no} ${s.name} の次`])], st.after)}</select></label>${copy}</div>`;
   };
   return `<div class="guests"><h3>交流の生徒 ${guests.length}人</h3>
 <p class="note">校務のこの学級の一覧に交流の生徒も並んでいるときは、その位置を選びます。番号を入れた生徒は「番号の順」も選べます。上のコピーに、同じ順番で入ります。並んでいないときは「別に貼る」のままにして、その生徒の画面に1人ずつ貼ります。</p>
 ${guests.map(row).join('')}
-${apart.length ? `<div class="alert bad">「別に貼る」の ${apart.length}人は、上のコピーに入っていません。校務の一覧の途中にこの生徒の行があると、まとめて貼ったとき、以降の生徒に別の人の成績が入ります。</div>` : ''}${idle ? `<p class="note">授業を受けていない生徒は、コピーに入りません。校務のこの学級の一覧に行があるときだけ、位置を選んでください。その行を飛ばして貼れるように区切ります。</p>` : ''}</div>`;
+${apart.length ? `<div class="alert bad">「別に貼る」の ${apart.length}人は、上のコピーに入っていません。校務の一覧の途中にこの生徒の行があると、まとめて貼ったとき、以降の生徒に別の人の成績が入ります。</div>` : ''}${idle ? `<p class="note">授業を受けていない生徒は、コピーに入りません。校務のこの学級の一覧に行があるときだけ、位置を選んでください。その行に貼らないように区切ります。</p>` : ''}</div>`;
 }
 /* 貼る順に並べた表。「別に貼る」生徒は最後に出す */
 function transferTable(sent, apart) {
@@ -3558,10 +3559,10 @@ function transferSection(c) {
   const main = rowsOf(order.list), apart = rowsOf(order.apart).filter(x => !isAway(x.st));
   const sent = main.filter(stays), apartSent = apart.filter(stays), skipped = main.filter(x => !stays(x));
   const warns = transferWarnings(c, all, [...sent, ...apartSent]);
-  const copyLabel = skipped.length ? `飛ばす生徒を外して ${sent.length}行をコピー` : `${apart.length ? '交流の生徒を除く' : '全員'} ${sent.length}行をコピー`;
+  const copyLabel = skipped.length ? `校務に入力しない生徒を外して ${sent.length}行をコピー` : `${apart.length ? '交流の生徒を除く' : '全員'} ${sent.length}行をコピー`;
   return `<section data-class="${c.id}">${heading(`${esc(c.name)} 校務への転記`, periodLabel(period) + (emptyTerms().length ? '、途中の結果' : ''))}
 <div class="pair"><div>
-${skipped.length ? `<div class="alert bad"><b>飛ばす生徒 ${skipped.length}人: ${namesText(skipped)}</b><br>校務の入力画面にこの生徒の行が残っている場合、まとめて貼ると以降の生徒に別の人の成績が入ります。その場合は下の「区切り」ごとに貼り付けてください。</div>` : ''}
+${skipped.length ? `<div class="alert bad"><b>校務に入力しない生徒 ${skipped.length}人: ${namesText(skipped)}</b><br>校務の入力画面にこの生徒の行が残っている場合、まとめて貼ると以降の生徒に別の人の成績が入ります。その場合は下の「区切り」ごとに貼り付けてください。</div>` : ''}
 ${warns.length ? `<div class="before"><b>貼る前に確かめること</b><ul>${warns.map(w => `<li>${w}</li>`).join('')}</ul></div>` : ''}
 <p><button class="primary" data-act="copyAll" data-class="${c.id}"${chosenColumns().length && sent.length ? '' : ' disabled'}>${copyLabel}</button> <span class="note">見出し・番号・氏名は含みません。並びは表と同じです。</span></p>
 ${skipped.length ? `<h3>区切りごとに貼る</h3>${transferBlockList(c, order)}` : ''}${transferGuests(c, order, apart)}
@@ -3581,7 +3582,7 @@ function fixedText(r) {
 function csvExtras(withNotes) {
   const attend = (st, c) => { const a = attendOf(st); return st.off || !lessonsOf(c, shownTerms()).length ? ['', '', '', '', ''] : [a.total, a.here, a.欠, a.公, a.停]; };
   return [
-    { on: withNotes, head: ['判定', '転記', '気になる', 'メモ'], cells: st => [stateOf(st).hold ? '保留' : '自動', isOut(st) ? '飛ばす' : 'する', st.flag ? 'あり' : '', st.memo] },
+    { on: withNotes, head: ['判定', '校務への入力', '気になる', 'メモ'], cells: st => [stateOf(st).hold ? '保留' : '自動', isOut(st) ? 'しない' : 'する', st.flag ? 'あり' : '', st.memo] },
     { on: hasLessons(gradeView().classes), head: ['授業の数', '参加', '欠席', '公欠', '出席停止'], cells: attend },
     ...studentExtras()
   ].filter(x => x.on);

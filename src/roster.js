@@ -1,15 +1,15 @@
 /* 「1 名簿」の画面と、生徒を1人ずつ直す・足す操作 */
-const HOWTO = `<details><summary>よくある場面での操作(保留・飛ばす・気になるの使い分け)</summary><table>
+const HOWTO = `<details><summary>よくある場面での操作(「保留」「校務に入力しない」「気になる」の使い分け)</summary><table>
 <tr><th>場面</th><th>操作</th></tr>
 <tr><td>長欠でほとんど受けていない</td><td>「保留」を押す。得点の入力は不要</td></tr>
 <tr><td>長欠だが一部は受けている</td><td>「2 得点」の「まとめて「免」にする」で、受けていない項目を「免」にする</td></tr>
 <tr><td>特別支援の生徒が、交流学級で授業を受けている</td><td>「1 名簿」の生徒の行で、交流学級の組を選び、番号を入れる。その学級の生徒と一緒に成績を付けられる</td></tr>
 <tr><td>特別支援の生徒が、交流学級で授業を受けていない</td><td>「1 名簿」の生徒の行で、授業を「受けていない」にする。交流学級の名簿に残したまま、成績の対象から外れる</td></tr>
-<tr><td>特別支援で、校務には入力しない</td><td>「飛ばす」を押す。基準と判定は同じ</td></tr>
+<tr><td>特別支援などで、校務には成績を入力しない</td><td>「校務に入力しない」を押す。評価は同じ基準で出て、校務に貼る表からだけ外れる</td></tr>
 <tr><td>出席数が気になる</td><td>「気になる」を押して、メモを書く</td></tr>
 <tr><td>1回だけ欠席した</td><td>「2 得点」の表で、そのマスに「免」と入れる</td></tr></table></details>`;
 /* 保留などを付けた生徒の行にだけ、何が起きるかを出す */
-const FLAG_NOTES = { hold: () => `保留: ${periodLabel(period)}の評価を自動で出しません`, skip: () => '飛ばす: 校務に貼る表から外します', flag: () => '気になる: 「3 要確認」に出します', moved: () => '転出: 名簿に残し、要確認と校務に貼る表から外します' };
+const FLAG_NOTES = { hold: () => `保留: ${periodLabel(period)}の評価を自動で出しません`, skip: () => '校務に入力しない: 評価は出し、校務に貼る表からだけ外します', flag: () => '気になる: 「3 要確認」に出します', moved: () => '転出: 名簿に残し、要確認と校務に貼る表から外します' };
 const flagOn = (s, key) => (key === 'hold' ? stateOf(s).hold : s[key]);
 const flagNotes = s => Object.keys(FLAG_NOTES).filter(k => flagOn(s, k)).map(k => `<div class="note">${FLAG_NOTES[k]()}</div>`).join('');
 /* 直す欄(ed)と足す欄(add)の今の中身。打ちかけの字がなければ、初めの値 */
@@ -53,7 +53,7 @@ ${start ? '<div><h3>前の続きをする</h3><p class="note">保存した「.se
 ${mixed}</section>${viewSupport()}${table}`;
 }
 const movedChip = s => `<label class="chip" title="${FLAG_NOTES.moved()}"><input type="checkbox" data-act="flagSel" data-key="moved" data-id="${s.id}"${s.moved ? ' checked' : ''}>転出</label>`;
-const settingSelects = s => [['hold', '保留'], ['skip', '飛ばす'], ['flag', '気になる']].map(([key, label]) => `<label class="chip" title="${FLAG_NOTES[key]()}"><input type="checkbox" data-act="flagSel" data-key="${key}" data-id="${s.id}"${flagOn(s, key) ? ' checked' : ''}>${label}</label>`).join('');
+const settingSelects = s => [['hold', '保留'], ['skip', '校務に入力しない'], ['flag', '気になる']].map(([key, label]) => `<label class="chip" title="${FLAG_NOTES[key]()}"><input type="checkbox" data-act="flagSel" data-key="${key}" data-id="${s.id}"${flagOn(s, key) ? ' checked' : ''}>${label}</label>`).join('');
 
 /* 番号の順の位置に入れる(番号が数字でなければ最後)。
    交流学級での番号が決まっていない交流の生徒は、ほかの生徒の後ろに、所属の番号の順で並べる */

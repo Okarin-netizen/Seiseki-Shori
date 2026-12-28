@@ -50,7 +50,7 @@ x = check(tsv([...g.slice(0, 3), blank, ...g.slice(3, 7)])); assert.deepStrictEq
 x = check(tsv([...g.slice(0, 1), ...g.slice(2), blank])); assert.deepStrictEqual(x.shift, { student: list[1], step: -1 });
 // 行の数が合わなければ比べない
 x = check(tsv(g.slice(0, 7))); assert.deepStrictEqual(x.t.count, { got: 7, want: 8 });
-// 飛ばす生徒: 行があってもなくても比べられ、値が入っていれば知らせる
+// 校務に入力しない生徒: 行があってもなくても比べられ、値が入っていれば知らせる
 const skip = list.map((s, i) => (i === 4 ? Object.assign(s, { skip: true }) : s));
 clean(check(tsv(g.filter((_, i) => i !== 4)), skip)); clean(check(tsv(g.map((y, i) => (i === 4 ? blank : y))), skip));
 x = check(tsv(g), skip); assert.deepStrictEqual([x.diffs, x.outFilled], [[], [list[4]]]);

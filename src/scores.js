@@ -55,7 +55,7 @@ function scoreGrid(students) {
   const itemHead = cols.map((i, n) => `<th class="${lastOfVp(cols, n)}">${esc(i.name)}<br><span class="note">${isTerm ? '' : termLabel(i.term) + ' '}/${i.max}<span data-head="${i.id}">${headText(i)}</span></span></th>`).join('');
   const gradeHead = vps.map(v => `<th><b>${esc(v.name)}</b>${fullPoints(v.id) ? '' : `<br><span class="note">${countOf(v) ? '参考だけ' : '項目なし'}</span>`}</th>`).join('');
   const lacking = vps.some(v => !fullPoints(v.id));
-  const row = (st, r) => `<tr data-row="${st.id}"><td class="who">${esc(fullName(st))}${tag(stateOf(st).hold, 'hold', '保留')}${tag(st.skip, 'skip', '飛ばす')}${tag(st.moved, 'skip', '転出')}</td>
+  const row = (st, r) => `<tr data-row="${st.id}"><td class="who">${esc(fullName(st))}${tag(stateOf(st).hold, 'hold', '保留')}${tag(st.skip, 'skip', '校務に入力しない')}${tag(st.moved, 'skip', '転出')}</td>
 ${cols.map((i, n) => `<td class="in ${lastOfVp(cols, n)} ${cellClass(st, i.id)}"><input class="score" data-r="${r}" data-c="${n}" data-item="${i.id}" data-id="${st.id}" value="${esc(cellText(st, i.id))}"></td>`).join('')}
 ${gradeCells(st)}</tr>`;
   return `<div class="scroll tall"><table id="grid"><thead><tr><th class="who" rowspan="2">${isAll() ? '組 ' : ''}番号 氏名</th>
