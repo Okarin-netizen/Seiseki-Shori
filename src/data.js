@@ -67,6 +67,7 @@ function normalizeStudent(x) {
   /* ver 0.3 までの保存内容は、1学期の分として引き継ぐ */
   if (!x.periods && (x.hold || x.override || x.reason || x.checked)) st.periods = { 1: { hold: !!x.hold, override: x.override || {}, reason: x.reason || '', checked: x.checked || '' } };
   st.kr = !!(st.kr && st.home); st.off = !!st.off;
+  if (st.kr && /^\d+$/.test(st.krNo)) st.krNo = String(st.krNo); else delete st.krNo;
   const marks = Object.entries(st.attend || {}).filter(([id, m]) => okId(id) && ATTEND[m]);
   if (marks.length) st.attend = Object.fromEntries(marks); else delete st.attend;
   delete st.hold; delete st.override; delete st.reason; delete st.checked;

@@ -304,6 +304,13 @@ function wholeViews(classes, grade) {
   return grade === '複数学年' ? [{ key: 'all', label: '全学年', classes }, ...list] : list;
 }
 
+/* 今の学級での番号。交流の生徒は、交流学級での番号(krNo)。まだ決めていなければ '' (no は所属の学級の番号のまま) */
+const classNo = s => (s.kr ? s.krNo || '' : s.no);
+/* 画面に出す番号。交流学級での番号がまだなら、所属の番号に「交流」を付ける */
+const noOf = s => classNo(s) || (s.kr ? '交流' : '') + s.no;
+/* 同じ学級で、同じ番号の生徒。転出の生徒は数えない */
+const sameNo = (students, student, no) => (no ? students.find(s => s !== student && !s.moved && plainText(classNo(s)) === plainText(no)) || null : null);
+
 /* 学籍番号は 学年+組+出席番号2けた(2年1組5番 → 2105)。10組以上ある学年は組も2けた。作れないときは '' */
 function makeSid(grade, klass, no, wide) {
   const g = String(grade || ''), c = String(klass || '').replace(/組$/, ''), n = String(no || '').normalize('NFKC').trim();
@@ -323,7 +330,7 @@ function nextSid(students, grade, klass, no) {
   return wide === undefined ? '' : makeSid(grade, klass, no, wide);
 }
 /* 1人足すときの番号。いちばん大きい番号の次 */
-const nextNo = students => { const list = students.filter(s => !s.kr).map(s => Number(s.no)).filter(n => n > 0); return list.length ? String(Math.max(...list) + 1) : ''; };
+const nextNo = students => { const list = students.map(s => Number(classNo(s))).filter(n => n > 0); return list.length ? String(Math.max(...list) + 1) : ''; };
 
 /* 成績を付けない生徒(転出・交流学級で授業を受けていない)と、転記の表に入れない生徒(飛ばすも含む) */
 const isAway = student => !!(student.moved || student.off);
@@ -354,11 +361,15 @@ function attendText(r) {
 /* 特別支援学級らしい名前か。違うときは画面で印を付け直せる */
 const isSupportName = name => /支援|特支|知的|情緒|自閉|肢体|病弱|弱視|難聴|言語/.test(name);
 
-/* 校務に貼る順番。交流の生徒(kr)は、先生が校務での位置(after: 'last' か前の生徒の id)を選ぶまで apart に分け、
+/* 校務に貼る順番。交流の生徒(kr)は、先生が校務での位置(after: 'no' は番号の順、'last' は最後、ほかは前の生徒の id)を選ぶまで apart に分け、
    ほかの生徒の行をずらさない */
 function transferOrder(students) {
   const list = students.filter(s => !s.kr), apart = [], last = [];
-  for (const s of students.filter(x => x.kr)) {
+  for (const s of students.filter(x => x.kr && x.after === 'no' && x.krNo)) {
+    const i = list.findIndex(x => Number(classNo(x)) > Number(s.krNo));
+    list.splice(i < 0 ? list.length : i, 0, s);
+  }
+  for (const s of students.filter(x => x.kr && !(x.after === 'no' && x.krNo))) {
     let i = list.findIndex(x => !x.kr && x.id === s.after);
     if (s.after === 'last') last.push(s);
     else if (!s.after || i < 0) apart.push(s);
@@ -474,16 +485,18 @@ function readScoreTable(rows) {
 }
 
 /* 表の行と名簿の生徒を結ぶ。people は [{ s: 生徒, cname: 組 }]。
+   guestSid は、交流学級の組と番号から作った学籍番号。
    学籍番号で探し、どちらかに学籍番号がないときだけ番号と氏名の両方で探す。決められない行は why に理由を入れる */
 function matchScores(rows, people) {
   const out = rows.map(row => {
     const sid = plainText(row.sid);
     let hit = sid ? people.filter(p => plainText(p.s.sid) === sid) : [];
+    if (sid && !hit.length) hit = people.filter(p => p.guestSid === sid);
     /* 名簿に残した転出の生徒と、その番号を引き継いだ生徒がいるときは、今いる生徒に結ぶ */
     if (hit.length > 1 && hit.some(p => !p.s.moved)) hit = hit.filter(p => !p.s.moved);
     if (!hit.length && row.no && row.name) {
       const names = [classLabel(row.cls, false), classLabel(row.cls, true)];
-      hit = people.filter(p => !(sid && p.s.sid) && plainText(p.s.no) === plainText(row.no) && plainText(p.s.name) === plainText(row.name) && (!row.cls.k || names.includes(p.cname)));
+      hit = people.filter(p => !(sid && p.s.sid) && [p.s.no, classNo(p.s)].some(n => plainText(n) === plainText(row.no)) && plainText(p.s.name) === plainText(row.name) && (!row.cls.k || names.includes(p.cname)));
     }
     /* 交流の生徒は、名簿に交流学級での学籍番号がないことが多い。同じ氏名の生徒がほかにいないときだけ氏名で結ぶ */
     if (!hit.length && row.name) {
@@ -584,9 +597,9 @@ function readSchoolTable(text, students, viewpoints, cols, picked = {}) {
   const byName = n => (n ? students.filter(s => plainText(s.name) === n) : []);
   const name = findNameColumns(body, all, n => byName(n).length > 0);
   const nameOf = r => (name ? name.map(i => r[i] || '').join('') : '');
-  /* 交流の生徒の番号は元の学級のものなので、番号だけでは結ばない */
-  const own = students.filter(s => !s.kr);
-  const no = findNoColumn({ head, body, all, name, byName, nameOf, nos: own.map(s => plainText(s.no)) });
+  /* 交流学級での番号が決まっていない生徒は、番号だけでは結ばない(所属の番号は、この学級の番号ではない) */
+  const own = students.filter(s => !s.kr || s.krNo);
+  const no = findNoColumn({ head, body, all, name, byName, nameOf, nos: own.map(s => plainText(classNo(s))) });
   const guess = guessGradeColumns({ head, body, all, name, no, cols, viewpoints });
   const map = Object.fromEntries(cols.map((c, n) => [c.key, picked[c.key] ?? guess[n]]));
   const cells = r => Object.fromEntries(cols.map(c => [c.key, map[c.key] < 0 ? null : plainGrade(r[map[c.key]])]));
@@ -611,14 +624,14 @@ function pairByKey({ body, order, own, cells, byName, name, nameOf, no }) {
   for (const r of body) {
     const n = no >= 0 ? r[no] || '' : '', nm = nameOf(r);
     if (!n && !nm) continue;
-    let hit = name ? byName(nm) : own.filter(s => plainText(s.no) === n);
-    if (hit.length > 1 && n) hit = hit.filter(s => plainText(s.no) === n);
+    let hit = name ? byName(nm) : own.filter(s => plainText(classNo(s)) === n);
+    if (hit.length > 1 && n) hit = hit.filter(s => plainText(classNo(s)) === n);
     hit = hit.filter(s => !used.has(s));
     if (hit.length === 1) add(r, hit[0]); else later.push([r, n, nm]);
   }
   /* 氏名が合わない行は、残った生徒と番号で結び、氏名の違いを知らせる */
   for (const [r, n, nm] of later) {
-    const hit = n ? own.filter(s => !used.has(s) && plainText(s.no) === n) : [];
+    const hit = n ? own.filter(s => !used.has(s) && plainText(classNo(s)) === n) : [];
     if (name && hit.length === 1 && !byName(nm).length) { add(r, hit[0]); nameDiff.push({ student: hit[0], name: nm }); } else unknown.push([n, nm].filter(Boolean).join(' '));
   }
   pairs.sort((a, b) => body.indexOf(a.r) - body.indexOf(b.r));

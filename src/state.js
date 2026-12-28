@@ -47,8 +47,6 @@ const viewName = () => (isAll() ? whole().label : cls().name);
 const classOf = st => data.classes.find(c => c.students.includes(st));
 const classHead = () => (isAll() ? '<th>組</th>' : '');
 const classCell = st => (isAll() ? `<td>${esc(classOf(st).name)}</td>` : '');
-/* 交流の生徒の番号は元の学級のものなので、「交流1」のように出す */
-const noOf = st => (st.kr ? '交流' : '') + st.no;
 const awayText = st => (st.moved ? '転出' : st.off ? '授業を受けていない' : '');
 const fullName = st => `${isAll() ? classOf(st).name + ' ' : ''}${noOf(st)} ${st.name}`;
 /* 授業を受けていない生徒だけの学級は、結果に出さない */
