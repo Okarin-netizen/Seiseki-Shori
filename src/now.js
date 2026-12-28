@@ -1,12 +1,14 @@
 /* 札の下の「いまここ」: どこまで終わったかを1行で出し、次へ進むボタンを1つだけ付ける。
    クラスごとの点の入り具合も、ここで数える */
-let copied = null; /* 校務へのコピーの直後 { rows, first, next: 次のクラスの id } */
+let copied = null; /* 校務へのコピーの直後 { rows, first, next: 次のクラスの id, rest: まだコピーしていない人数, restFirst: その1人目 } */
+let failed = ''; /* うまくいかなかったことの知らせ。次の操作まで残す */
 let imported = 0; /* 名簿を取り込んだ直後の人数 */
 
 const tabName = key => TABS.find(t => t[0] === key)[1];
+function showFailure(text) { failed = text; showNow(); }
 const goButton = to => `<button class="next" data-act="go" data-to="${to}">${tabName(to)}へ</button>`;
 function goTab(to) {
-  tab = to; folds = {}; itemsOpen = false; imported = 0; titleOpen = false; exemptNote = false;
+  tab = to; folds = {}; itemsOpen = false; imported = 0; titleOpen = false; exemptNote = false; pasteFailed = '';
 }
 
 /* 点を入れる生徒。転出・授業を受けていない・保留の生徒は数えない */
@@ -53,16 +55,20 @@ function stateWord(s) {
 }
 
 /* 「いまここ」に出すこと { text, button, aside: 小さく添える言葉, bad: 赤, stick: 目立たせる }。出さないときは null。
-   コピーの直後、打ち間違い、足りない準備、点の進み具合の順に見て、最初に当てはまったものを出す */
+   失敗の知らせ、コピーの直後、打ち間違い、足りない準備、点の進み具合の順に見て、最初に当てはまったものを出す */
 function nowState() {
+  if (failed) return { bad: true, text: failed };
   if (copied) return nowCopied();
   if (!data.classes.length || (tab === 'roster' && importState) || (tab === 'scores' && scoreImport)) return null;
   const bad = badCells()[0];
   if (bad && tab !== 'scores') return { bad: true, text: `まだ入っていない点があります: ${badTitle(bad)}に「${bad.text}」`, button: '<button class="next" data-act="badGo">打ち直す</button>' };
+  if (tab === 'check') { const s = nowChecking(); if (s) return s; }
   const checking = tab === 'check' || tab === 'result';
   if (checking && noPoints() && !(tab === 'check' && checkList().length)) return null;
   const got = imported ? `${imported}人を取り込みました。` : '';
   if (!shownItems().length) return nowNoItems(got);
+  const sent = !imported && nowSent();
+  if (sent) return sent;
   const empty = emptyTerms();
   if (empty.length) return { text: `${periodLabel(period)}は途中の結果です。${termsText(empty)}の点がまだありません` };
   const list = liveClasses(viewClasses()).filter(c => c.students.length).map(classState);
@@ -70,7 +76,40 @@ function nowState() {
 }
 function nowCopied() {
   const next = data.classes.find(c => c.id === copied.next);
-  return { stick: true, text: `${copied.rows}行をコピーしました。校務の表で1人目(${copied.first})のマスを選び、貼り付けます。終わったら「ファイルに保存」`, button: next ? `<button class="next" data-act="nextClass" data-id="${next.id}">次のクラス(${esc(next.name)})へ</button>` : '' };
+  const end = copied.rest ? `貼ったら、残りの${copied.rest}人(${copied.restFirst}から)もコピーします` : '終わったら「ファイルに保存」';
+  return { stick: true, text: `${copied.rows}行をコピーしました。校務の表で1人目(${copied.first})のマスを選び、貼り付けます。${end}`, button: next ? `<button class="next" data-act="nextClass" data-id="${next.id}">次のクラス(${esc(next.name)})へ</button>` : '' };
+}
+/* 「3 要確認」を見ている間は、ここで何をするか */
+function nowChecking() {
+  const left = checkList().filter(x => !isChecked(x)).length;
+  if (!left) return null;
+  const early = shownItems().length && !emptyTerms().length && viewClasses().some(c => itemProgress(c).some(x => x.doing));
+  return { text: `${viewName()}は、あと${left}人を確かめます。評価を見て、よければ左の□に✓を付けます`, aside: early ? '点の入力は、まだ途中です' : '', button: early ? goButton('scores') : '' };
+}
+const dayText = day => `${Number(day.slice(5, 7))}月${Number(day.slice(8))}日`;
+/* 校務にコピーした組と、まだの組。1つもコピーしていなければ null */
+function nowSent() {
+  const all = copyClasses(), onPage = tab === 'result' && resultView === 'transfer', names = list => list.map(s => s.c.name).join('・');
+  if (!all.some(copyRecord)) return null;
+  const here = isAll() ? all : all.filter(c => c === cls());
+  /* 点を入れている間は、入力の進み具合を出す */
+  if (tab !== 'result' && here.some(c => itemProgress(c).some(x => x.doing))) return null;
+  const states = all.map(copyState), mine = states.filter(s => here.includes(s.c));
+  const go = (s, label) => `<button class="next" data-act="nextClass" data-id="${s.c.id}">${esc(label)}</button>`;
+  const redo = mine.find(s => s.kind === 'old') || mine.find(s => s.kind === 'part');
+  if (redo) {
+    const who = redo.who.slice(0, 3).map(s => `${noOf(s)} ${s.name}`).join('、') + (redo.who.length > 3 ? `、ほか${redo.who.length - 3}人` : '');
+    const text = redo.kind === 'old' ? `${redo.c.name}は、コピーのあとで${redo.what}が変わりました(${who})。もう一度コピーして貼ります` : `${redo.c.name}は、あと${redo.who.length}人をコピーしていません(${who})`;
+    return { text, button: onPage && !isAll() ? '' : go(redo, `${redo.c.name}のコピーへ`) };
+  }
+  const done = mine.filter(s => s.kind === 'done'), left = states.filter(s => s.kind !== 'done');
+  if (!done.length) return null;
+  const day = dayText(done.map(s => s.day).sort().pop());
+  if (!left.length) return { text: all.length > 1 ? `${all.length}クラスともコピー済みです(${day})` : `${names(done)}はコピー済みです(${day})` };
+  const none = left.filter(s => s.kind === 'none'), part = left.filter(s => s.kind === 'part'), old = left.filter(s => s.kind === 'old');
+  const rest = [none.length && `${names(none)}がまだです`, part.length && `${names(part)}は途中です`, old.length && `${names(old)}は、コピーのあとで変わりました`].filter(Boolean).join('。');
+  const next = nextToCopy(done[done.length - 1].c);
+  return { text: `${names(done)}はコピー済みです(${day})。${rest}`, button: go({ c: next }, `次のクラス(${next.name})へ`) };
 }
 function nowNoItems(got) {
   if (!isTermKey(period)) return { text: `${periodLabel(period)}に使うテストや提出物が、まだありません。上の「期間」で学期を選ぶと足せます` };
@@ -103,12 +142,20 @@ const nowClicks = {
   go: el => { goTab(el.dataset.to); scrollTo(0, 0); },
   nextClass: el => {
     const id = el.dataset.id;
+    if (tab !== 'result') goTab('result');
+    resultView = 'transfer';
     if (!isAll()) { classId = id; autosave(); scrollTo(0, 0); return; }
     setTimeout(() => { const e = $(`section[data-class="${id}"]`); if (e) { e.style.scrollMarginTop = `${$('header').offsetHeight}px`; e.scrollIntoView(); } }, 0);
   },
-  badGo: () => {
-    const b = badCells()[0], st = findStudent(b.id);
-    goTab('scores'); period = String(itemById(b.item).term); classId = classOf(st).id;
-    setTimeout(() => { const e = scoreInput(b); if (e) { padGrid(); e.focus(); e.select(); } }, 0);
-  }
+  badGo: () => goScore(badCells()[0]),
+  scoreGo: el => goScore(el.dataset)
 };
+/* 「2 得点」の、その生徒のそのマスへ移る */
+function goScore({ id, item }) {
+  goTab('scores'); period = String(itemById(item).term); classId = classOf(findStudent(id)).id;
+  setTimeout(() => focusScore({ id, item }), 0);
+}
+function focusScore(b) {
+  const e = scoreInput(b);
+  if (e) { padGrid(); e.focus(); e.select(); }
+}

@@ -23,7 +23,7 @@ function normalize(raw) {
   d.items = raw.items.filter(i => okId(i.id)).map(i => ({ id: i.id, name: String(i.name), vp: String(i.vp), max: Number(i.max) || 0, weight: Number(i.weight) || 0, term: okTerm(i.term) }));
   d.classes = raw.classes.filter(c => okId(c.id)).map(c => ({
     id: c.id, name: String(c.name), ...(typeof c.special === 'boolean' ? { special: c.special } : {}),
-    students: (c.students || []).filter(x => okId(x.id)).map(normalizeStudent), ...normalizeLessons(c.lessons)
+    students: (c.students || []).filter(x => okId(x.id)).map(normalizeStudent), ...normalizeLessons(c.lessons), ...normalizeCopied(c)
   }));
   return d;
 }
@@ -72,6 +72,16 @@ function normalizeStudent(x) {
   if (marks.length) st.attend = Object.fromEntries(marks); else delete st.attend;
   delete st.hold; delete st.override; delete st.reason; delete st.checked;
   return st;
+}
+/* 校務にコピーした日と値、「校務に入力しない」の生徒の行があるかの答え。ver 0.26 までのデータにはない */
+function normalizeCopied(c) {
+  const out = {};
+  for (const [key, x] of Object.entries(c.copied || {})) {
+    if (!/^([123]|year|report)$/.test(key) || !x || !/^\d{4}-\d\d-\d\d$/.test(x.day)) continue;
+    const rows = Object.entries(x.rows || {}).filter(([id, r]) => okId(id) && r && typeof r === 'object');
+    out[key] = { day: x.day, rows: Object.fromEntries(rows.map(([id, r]) => [id, Object.fromEntries(Object.entries(r).filter(([k]) => okId(k)).map(([k, v]) => [k, String(v)]))])) };
+  }
+  return { ...(Object.keys(out).length ? { copied: out } : {}), ...(['yes', 'no'].includes(c.skipRow) ? { skipRow: c.skipRow } : {}) };
 }
 /* ver 0.18 までのデータには授業の日がない。ないときは欄を作らない */
 function normalizeLessons(list) {

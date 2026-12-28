@@ -5,13 +5,13 @@ document.addEventListener('click', e => {
   if (box && box.dataset.fold) folds[box.dataset.fold] = !box.open; /* 開け閉めはこのあとに起きる */
   const t = e.target.closest('button');
   if (!t) return;
-  if (copied && !/^copy/.test(t.dataset.act)) { copied = null; showNow(); }
+  if (failed || (copied && !/^copy/.test(t.dataset.act))) { failed = ''; copied = null; showNow(); }
   if (t.dataset.tab) { goTab(t.dataset.tab); render(); return; }
   const fn = clickActions[t.dataset.act];
   if (!fn) return;
   const label = GUARDED[t.dataset.act];
   if ((label ? guard(label, () => fn(t)) : fn(t)) === false) return;
-  if (!/^(copy|csv|print)/.test(t.dataset.act) && t.dataset.act !== 'pasteRead' && t.dataset.act !== 'impRun') render();
+  if (!/^(copy|csv|print)/.test(t.dataset.act) && t.dataset.act !== 'pasteRead' && !/^imp(Run|Later)$/.test(t.dataset.act)) render();
 });
 
 /* 入力欄から直接ボタンを押すと change が先に来る。指を離してクリックが済むまで描き直しを待つ */
@@ -93,7 +93,7 @@ function renderKeepingFocus() {
 }
 document.addEventListener('change', e => {
   const el = e.target, act = el.dataset.act;
-  copied = null;
+  copied = null; failed = '';
   if (el.classList.contains('score')) return scoreChanged(el);
   if (fieldChanges[el.id]) return fieldChanges[el.id](el);
   if (!changeActions[act]) return;

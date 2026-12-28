@@ -3,6 +3,7 @@ const fs = require('fs'), assert = require('assert'), path = require('path');
 const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
+const runImport = require('./test-import.js');
 const openFold = require('./test-open.js');
 
 (async () => {
@@ -21,7 +22,7 @@ const openFold = require('./test-open.js');
   };
   const roster = async page => {
     await page.click('[data-tab=roster]');
-    await openFold(page, 'read'); await page.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎'); await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]');
+    await openFold(page, 'read'); await page.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎'); await page.click('[data-act=pasteRead]'); await runImport(page);
     await page.click('[data-act=titleEdit]'); await page.fill('#subject', '技術'); await page.press('#subject', 'Tab'); await page.waitForTimeout(50);
   };
   const names = page => page.evaluate(() => allStudents(data).map(s => s.name));
@@ -101,7 +102,7 @@ const openFold = require('./test-open.js');
   await page.click('#btnSave'); await page.fill('#pass1', PASS); await page.fill('#pass2', PASS); await page.click('#passOk');
   await page.waitForFunction(() => writes.length === 1); assert(await page.evaluate(() => JSON.parse(writes[0]).app === 'seiseki-lock'));
   await page.evaluate(() => { crypto.subtle.encrypt = async () => { throw new Error('x'); }; });
-  await page.click('#btnSave'); await page.waitForFunction(() => $('#toast').textContent.includes('保存しませんでした'));
+  await page.click('#btnSave'); await page.waitForFunction(() => $('#now').textContent.includes('保存しませんでした'));
   assert.strictEqual(await page.evaluate(() => writes.length), 1);
 
   assert.deepStrictEqual(errors, []);

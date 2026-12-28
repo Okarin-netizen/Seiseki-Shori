@@ -180,7 +180,8 @@ const scoreClicks = {
     if (!list.length) { toast('満点を1つ以上入れてください。'); $(`#testMax-${vps[0].id}`).focus(); return false; }
     if (list.some(n => shownItems().some(i => i.vp === n.vp && i.name === n.name))) { toast('同じ名前のものがもうあります。名前を変えてください。'); return false; }
     data.items.push(...list); changed();
-    setTimeout(() => { const e = $('#testName'); if (e) e.focus(); }, 0);
+    /* すぐ点を打てるように、足したテストの、最初の空いたマスへ移る */
+    setTimeout(() => { const e = [...document.querySelectorAll('input.score')].find(x => !x.value && list.some(i => i.id === x.dataset.item)) || $('#testName'); if (e) { if (e.id !== 'testName') padGrid(); e.focus(); } }, 0);
   },
   itemMove: el => {
     /* 画面で隣り合う項目と入れ替える */

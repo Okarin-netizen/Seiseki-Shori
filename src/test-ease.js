@@ -2,6 +2,7 @@
 const fs = require('fs'), assert = require('assert'), path = require('path');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
+const runImport = require('./test-import.js');
 const openFold = require('./test-open.js');
 
 (async () => {
@@ -35,7 +36,7 @@ const openFold = require('./test-open.js');
   await shot('1_import');
   await page.selectOption('[data-act=impPick]', '2'); await page.waitForTimeout(100);
   assert(await seen('[data-act=impRun]'), '学年を選んだあと、ボタンが見えない');
-  await page.click('[data-act=impRun]');
+  await runImport(page);
 
   // 8 取り込んだあとは読み込みの欄をたたみ、生徒の一覧を見せる。開いた欄は、描き直しても開いたまま
   assert.strictEqual(await isOpen('read'), false); assert(await seen('[data-act=memo]'));
@@ -64,7 +65,7 @@ const openFold = require('./test-open.js');
   // 5 全員が空欄のクラスでは、名前を並べずに人数でまとめる
   await page.evaluate(() => { for (const s of data.classes[1].students) s.scores[data.items[0].id] = 30; changed(); });
   await page.selectOption('#classSel', { label: '2組' }); await tab('result');
-  assert((await text('.before')).includes('得点が未入力の生徒: 全員(35人)')); assert(!(await text('.before')).includes('架空')); await shot('5_result');
+  assert((await text('.before')).includes('点が未入力の生徒: 全員(35人)')); assert(!(await text('.before')).includes('架空')); await shot('5_result');
   await page.evaluate(() => { for (const s of data.classes[1].students) s.scores = {}; changed(); });
 
   // 4 貼り付け: 「欠」は「免」にするかを聞き、入れられない値は貼る前にどれかを出す

@@ -91,6 +91,7 @@ assert(!C.periodState(st(C.planMerge(base(), [F('A', checked), F('B', d => { st(
 
 // ---- 画面 ----
 const { chromium } = require('playwright');
+const runImport = require('./test-import.js');
 const openFold = require('./test-open.js');
 (async () => {
   const browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' } });
@@ -114,7 +115,7 @@ const openFold = require('./test-open.js');
   await main.click('[data-tab=data]'); assert(await main.locator('[data-act=mgPick]').isDisabled());
   await main.click('[data-tab=roster]');
   await openFold(main, 'read'); await main.fill('#paste', '学年\t組\t番号\t氏名\n2\t1\t1\t見本 一郎\n2\t1\t2\t見本 二郎\n2\t2\t1\t見本 三郎\n2\t2\t2\t見本 四郎');
-  await main.click('[data-act=pasteRead]'); await main.click('[data-act=impRun]');
+  await main.click('[data-act=pasteRead]'); await runImport(main);
   await main.click('[data-act=titleEdit]'); await main.fill('#subject', '技術'); await main.press('#subject', 'Tab'); await main.waitForTimeout(50);
   await main.click('[data-tab=scores]'); await main.fill('#testName', '中間'); await main.fill('#testMax-v1', '50'); await main.click('[data-act=testAdd]');
   const handout = await save(main, 'もと.seiseki');

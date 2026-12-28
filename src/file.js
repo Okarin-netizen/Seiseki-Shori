@@ -31,15 +31,13 @@ async function writeToPicked(id, text, asNew) {
   }
 }
 async function saveFile(asNew) {
-  const blank = DATA_KEYS.filter(([k]) => !data[k].trim());
-  if (blank.length && !confirm(`${blank.map(x => x[1]).join('・')}が空欄です。ファイル名に入らないので、他のデータと取り違えるかもしれません。このまま保存しますか?`)) return openTitle(blank[0][0]);
   const id = data.id, pass = await savePass(id, asNew);
   if (pass === null) return;
   if (data.id !== id) return toast('別のデータに変わったので、保存しませんでした。もう一度押してください。');
   const json = JSON.stringify(data);
   let text = json;
   /* 暗号化できなかったときに、パスワードなしのまま書き出さない */
-  if (pass) try { text = await lockText(json, pass); } catch (e) { return toast('パスワードを付けられなかったので、保存しませんでした。'); }
+  if (pass) try { text = await lockText(json, pass); } catch (e) { return showFailure('パスワードを付けられなかったので、保存しませんでした。'); }
   let name = await writeToPicked(id, text, asNew);
   if (name === null) return;
   if (!name) { name = suggestedName(); download(name, text, FILE_MIME); }
@@ -55,7 +53,7 @@ async function openData(file, handle) {
     if (!adopt(got.next, file.name, handle, true, 'ファイルを開く操作')) return;
     if (got.pass) locks.set(data.id, got.pass); else locks.delete(data.id);
     render(); toast('ファイルを開きました。');
-  } catch (err) { toast('開けませんでした: ' + err.message); }
+  } catch (err) { showFailure(`「${file.name}」を開けませんでした。${err.message}`); }
 }
 $('#btnSave').addEventListener('click', () => saveFile(false));
 $('#btnSaveAs').addEventListener('click', () => saveFile(true));

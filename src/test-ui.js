@@ -3,6 +3,7 @@ const fs = require('fs'), assert = require('assert'), path = require('path');
 const index = path.join(__dirname, '..', 'index.html');
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'seiseki-'));
 const { chromium } = require('playwright');
+const runImport = require('./test-import.js');
 const openFold = require('./test-open.js');
 
 (async () => {
@@ -18,7 +19,7 @@ const openFold = require('./test-open.js');
   // 名簿の貼り付け
   await openFold(page, 'read'); await page.fill('#paste', '出席番号\t姓\t名\n1\t見本\t一郎\n2\t見本\t二郎\n3\t<img src=x onerror=alert(1)>\t三郎');
   await page.click('[data-act=pasteRead]');
-  await page.click('[data-act=impRun]');
+  await runImport(page);
   assert.strictEqual(await page.locator('[data-act=flagSel][data-key=skip]').count(), 3);
   await page.click('[data-tab=scores]');
   await page.fill('#testName', 'テスト'); for (const v of ['v1', 'v2', 'v3']) await page.fill(`#testMax-${v}`, '100'); await page.click('[data-act=testAdd]');
@@ -69,10 +70,10 @@ const openFold = require('./test-open.js');
   await page.click('[data-act=copyAll]'); await page.waitForTimeout(200);
   let clip = await page.evaluate(() => navigator.clipboard.readText());
   assert.strictEqual(clip.split(/\r?\n/).length, 11); assert.strictEqual(clip.split(/\r?\n/)[0].split('\t').length, 4);
-  await page.locator('[data-act=copyBlock]').first().click(); await page.waitForTimeout(200);
+  await page.click('[data-act=rowsYes]'); await page.locator('[data-act=copyBlock]').first().click(); await page.waitForTimeout(200);
   clip = await page.evaluate(() => navigator.clipboard.readText());
   assert.strictEqual(clip.split(/\r?\n/).length, 4);
-  await page.click('[data-tab=check]'); assert((await page.textContent('#main')).includes('材料が少ない')); await page.click('[data-tab=result]');
+  await page.click('[data-tab=check]'); assert((await page.textContent('#main')).includes('点がありません(0/2項目)')); await page.click('[data-tab=result]');
   let [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=csv]')]);
   const csv = fs.readFileSync(await dl.path(), 'utf8');
   assert.strictEqual(csv.trim().split('\r\n').length, 25); assert(!csv.includes('メモ'));
@@ -120,7 +121,7 @@ const openFold = require('./test-open.js');
   // 組の列がある学年の名簿を一度に読み込む
   await page.click('[data-tab=data]'); await page.click('[data-act=wipe]'); await page.waitForTimeout(100);
   await openFold(page, 'read'); await page.fill('#paste', '組\t番号\t氏名\n２\t1\t見本 二\n1\t1\t見本 一\n10\t1\t見本 十');
-  await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]'); await page.waitForTimeout(100);
+  await page.click('[data-act=pasteRead]'); await runImport(page); await page.waitForTimeout(100);
   assert.deepStrictEqual(await page.locator('#classSel option').allTextContents(), ['全クラス', '1組', '2組', '10組']);
   assert.strictEqual(await page.locator('#classSel').inputValue(), 'all');
   assert.strictEqual(await page.locator('[data-act=memo]').count(), 3);
@@ -182,10 +183,9 @@ const openFold = require('./test-open.js');
   assert.deepStrictEqual(await page.locator('[data-act=impNo], [data-act=impName], [data-act=impClass]').evaluateAll(e => e.map(x => x.value)), ['2', '3', '1']);
   assert((await page.textContent('#main')).includes('1組、1人'));
   await page.click('[data-act=impCancel]');
-  let said = ''; page.once('dialog', d => { said = d.message(); });
   fs.writeFileSync(path.join(tmp, 'a.xlsx'), 'PK\u0003\u0004xxxx');
   await page.setInputFiles('#rosterFile', path.join(tmp, 'a.xlsx')); await page.waitForTimeout(200);
-  assert(said.includes('Excel'));
+  assert((await page.innerText('#now')).includes('Excel')); // 読めない知らせは「いまここ」に残る
   // 要確認の絞り込みと、1366 の幅
   await page.setViewportSize({ width: 1366, height: 768 });
   // 学校のパソコンの広さで、得点の表が画面の上のほうから始まり、横にはみ出さない
@@ -214,7 +214,8 @@ const openFold = require('./test-open.js');
   await page.evaluate(() => { document.querySelector('#items').open = true; }); await page.waitForTimeout(100);
   const n = await page.locator('[data-act=itemName]').count();
   await page.fill('#testName', 'ノート2'); await page.fill('#testMax-v3', '10'); await page.click('[data-act=testAdd]'); await page.waitForTimeout(100);
-  assert(await page.locator('#items').evaluate(e => e.open));
+  assert.strictEqual(await page.locator('#items').evaluate(e => e.open), false); assert(await page.evaluate(() => document.activeElement.classList.contains('score'))); /* 足したら、点を入れる表へ移る */
+  await page.click('#items summary'); assert(await page.locator('#items').evaluate(e => e.open));
   assert.strictEqual(await page.locator('[data-act=itemName]').count(), n + 1);
   await page.locator('#grid').scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(tmp, 'grid.png') });
@@ -245,7 +246,7 @@ const openFold = require('./test-open.js');
   });
   const xlsx = path.join(tmp, 'ros.xlsx'); fs.writeFileSync(xlsx, Buffer.from(filled));
   const classes = () => page.evaluate(() => data.classes.map(c => [c.name, c.students.map(s => s.no + s.name + (s.moved ? '(転出)' : ''))]));
-  const load = async () => { if (await page.locator('[data-act=impCancel]').count()) await page.click('[data-act=impCancel]'); await page.setInputFiles('#rosterFile', xlsx); await page.waitForTimeout(300); await page.click('[data-act=impRun]'); };
+  const load = async () => { if (await page.locator('[data-act=impCancel]').count()) await page.click('[data-act=impCancel]'); await page.setInputFiles('#rosterFile', xlsx); await page.waitForTimeout(300); await runImport(page); };
   await load();
   assert.deepStrictEqual(await classes(), [['1組', ['1見本 一郎', '3見本 三郎']], ['2組', ['1見本 四郎']], ['特別支援知的', ['1見本 五郎']]]);
   const sids = () => page.evaluate(() => data.classes.flatMap(c => c.students.map(s => s.sid)));
@@ -258,14 +259,14 @@ const openFold = require('./test-open.js');
   await load(); // 同じ名簿を入れ直しても、移した生徒は移した先のまま。足した生徒は名簿にないので確認が出る
   assert((await page.textContent('#main')).includes('消えてよい'));
   assert(!(await page.textContent('#main')).includes('見本 五郎、'));
-  await page.check('#impOk'); await page.click('[data-act=impRun]');
+  await page.check('#impOk'); await runImport(page);
   assert.deepStrictEqual((await classes())[0][1], ['1見本 一郎', '3見本 三郎', '4見本 五郎']);
   assert.strictEqual((await classes()).length, 2);
   await page.selectOption('#classSel', { label: '1組' });
   await page.locator('[data-act=flagSel][data-key=moved]').nth(1).check(); await page.waitForTimeout(100);
   await page.evaluate(() => { data.items.push({ id: 'z', name: '小テスト', vp: 'v1', max: 10, weight: 1, term: 1 }); data.classes[0].students[0].scores.z = 5; changed(); });
   await page.click('[data-tab=result]');
-  assert((await page.locator('#main section[data-class]').textContent()).includes('(転出)'));
+  assert((await page.locator('#main section[data-class]').textContent()).includes('「転出」の生徒です'));
   await page.click('[data-tab=roster]');
   got = page.waitForEvent('download'); await page.click('[data-act=rosterSave]');
   const meibo = path.join(tmp, 'meibo.csv'); await (await got).saveAs(meibo);
@@ -275,14 +276,14 @@ const openFold = require('./test-open.js');
   await page.screenshot({ path: path.join(tmp, 'roster.png') });
   console.log('名簿の画面の写真:', path.join(tmp, 'roster.png'));
   // 保存した名簿を入れ直すと学籍番号が残る。出席番号の列がない名簿は学籍番号から番号を出す
-  await page.setInputFiles('#rosterFile', meibo); await page.waitForTimeout(300); if (await page.locator('#impOk').count()) await page.check('#impOk'); await page.click('[data-act=impRun]');
+  await page.setInputFiles('#rosterFile', meibo); await page.waitForTimeout(300); if (await page.locator('#impOk').count()) await page.check('#impOk'); await runImport(page);
   assert((await sids()).includes('2103'));
   await page.click('[data-tab=data]'); await page.click('[data-act=wipe]');
-  await openFold(page, 'read'); await page.fill('#paste', '学籍番号\t氏名\t所属学級\n2105\t見本 六郎\t2年1組'); await page.click('[data-act=pasteRead]'); await page.click('[data-act=impRun]');
+  await openFold(page, 'read'); await page.fill('#paste', '学籍番号\t氏名\t所属学級\n2105\t見本 六郎\t2年1組'); await page.click('[data-act=pasteRead]'); await runImport(page);
   assert.deepStrictEqual(await classes(), [['1組', ['5見本 六郎']]]); assert.deepStrictEqual(await sids(), ['2105']);
   // 保存した名簿を空の状態に入れても、転出の印と学籍番号が残る
   await page.click('[data-tab=data]'); await page.click('[data-act=wipe]');
-  await page.setInputFiles('#rosterFile', meibo); await page.waitForTimeout(300); await page.click('[data-act=impRun]');
+  await page.setInputFiles('#rosterFile', meibo); await page.waitForTimeout(300); await runImport(page);
   assert((await classes()).flatMap(c => c[1]).includes('3見本 三郎(転出)')); assert((await sids()).includes('2103'));
   // 全学年が入った名簿は、選んだ学年の生徒だけを取り込む
   const school = '学年\t組\t番号\t氏名\n1\t1\t1\t見本 一年\n2\t1\t1\t見本 二年\n2\t2\t1\t見本 二年二\n3\t1\t1\t見本 三年\n特別支援\t知的\t1\t見本 支援';
@@ -290,13 +291,13 @@ const openFold = require('./test-open.js');
   const readSchool = async () => { await page.click('[data-tab=roster]'); await openFold(page, 'read'); await page.fill('#paste', school); await page.click('[data-act=pasteRead]'); };
   const options = () => page.locator('#classSel option').allTextContents();
   await wipe(); await readSchool();
-  await page.click('[data-act=impRun]'); assert.deepStrictEqual(await classes(), []); // 学年を選ぶまで取り込まない
+  await runImport(page); assert.deepStrictEqual(await classes(), []); // 学年を選ぶまで取り込まない
   await page.selectOption('[data-act=impPick]', '2'); await page.waitForTimeout(50);
   /* ver 0.25 見本の5人は、選んだ学年の生徒にする */
   assert(await page.locator('#impTable tr:has(td:not(.role,.head))').evaluateAll(rows => rows.length > 0 && rows.every(r => r.cells[0].textContent.trim().startsWith('2'))), '見本にほかの学年の生徒が出ている');
   assert((await page.textContent('#main')).includes('学年が分からない1人(特別支援知的)は取り込みません'));
   await page.screenshot({ path: path.join(tmp, 'pick.png') }); console.log('学年を選ぶ画面の写真:', path.join(tmp, 'pick.png'));
-  await page.click('[data-act=impRun]');
+  await runImport(page);
   assert.deepStrictEqual(await classes(), [['1組', ['1見本 二年']], ['2組', ['1見本 二年二']]]);
   assert.strictEqual(await page.inputValue('#grade'), '2年'); assert.deepStrictEqual(await options(), ['全クラス', '1組', '2組']);
   assert.deepStrictEqual(await sids(), ['2101', '2201']);
@@ -326,7 +327,7 @@ const openFold = require('./test-open.js');
   assert.deepStrictEqual(await page.locator('[data-dist=h] tr td:first-child').allTextContents(), ['2年1組', '2年2組', '2年全体']);
   await page.click('[data-act=resView][data-v=sheet]'); assert.strictEqual(await page.locator('[data-act=sheetPick] option').count(), 2);
   // 入れ直しても同じ生徒を二重に入れず、得点が残り、ほかの学年はそのまま
-  await readSchool(); await page.click('[data-act=impRun]');
+  await readSchool(); await runImport(page);
   assert.deepStrictEqual((await classes()).map(c => c[0]), ['1年1組', '2年1組', '2年2組', '3年1組']);
   assert.strictEqual(await page.evaluate(() => data.classes.flatMap(c => c.students).filter(s => s.scores.a === 90).length), 4);
   assert.deepStrictEqual(errors, []);
