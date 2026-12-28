@@ -26,7 +26,9 @@ const openFold = require('./test-open.js');
   // 要確認: 足りない点と近い境を、その観点の下に書く
   await tab('check'); assert.strictEqual(await now(), 'いまここ 1組は、あと5人を確かめます。評価を見て、よければ左の□に✓を付けます');
   assert((await cell('月岡 そら', 0).innerText()).includes('点がありません(0/2項目)')); assert.strictEqual(await cell('月岡 そら', 1).locator('.pen').count(), 0);
-  const late = await cell('星野原 かえで', 2).innerText(); assert(late.includes('レポートが未入力') && late.includes('BとCの境(50%)ちょうど'), late); await shot('check');
+  const late = await cell('星野原 かえで', 2).innerText(); assert(late.includes('レポートが未入力') && late.includes('BとCの境(50%)ちょうど'), late); assert.strictEqual(await cell('星野原 かえで', 2).locator('.keep').count(), 1);
+  /* 絞り込みの言葉は、表の赤い字とそろえる */
+  const words = await text('[data-act=checkFilter]'); assert(!/材料が少ない|未入力あり|境界に近い/.test(words) && words.includes('点が少ない(') && words.includes('境に近い('), words); await shot('check');
   await cell('星野原 かえで', 2).locator('[data-act=scoreGo]').click(); await wait();
   assert.deepStrictEqual(await page.evaluate(() => [tab, findStudent(document.activeElement.dataset.id).name, itemById(document.activeElement.dataset.item).name]), ['scores', '星野原 かえで', 'レポート']);
   assert.deepStrictEqual(await page.evaluate(() => [nearText(49.96, [80, 50]), nearText(49.55, [80, 50]), nearText(50.04, [80, 50]), nearText(80.4, [80, 50]), nearText(70, [80, 50])]),
@@ -52,8 +54,8 @@ const openFold = require('./test-open.js');
   assert((await text('.ask')).includes('6番からあとが1行ずれます'));
   await page.click('[data-act=rowsYes]'); assert.strictEqual(await page.locator('[data-act=copyBlock]').count(), 2); assert.strictEqual(await page.locator('[data-act=rowsYes].primary').count(), 1);
   // コピーした組を覚える。区切りの残りがあれば、残りを言う
-  assert.strictEqual(await copy('[data-act=copyBlock] >> nth=0'), 4); await tab('result'); assert((await now()).includes('1組は、あと7人をコピーしていません(6 加藤 れん'));
-  assert.strictEqual(await copy('[data-act=copyBlock] >> nth=1'), 7); assert((await now()).includes('次のクラス(2組)へ')); await shot('copied');
+  assert.strictEqual(await copy('[data-act=copyBlock] >> nth=0'), 4); assert((await now()).includes('貼ったら、残りの7人(6 加藤 れんから)もコピーします') && !(await now()).includes('ファイルに保存')); await shot('copied1'); await tab('result'); assert((await now()).includes('1組は、あと7人をコピーしていません(6 加藤 れん'));
+  assert.strictEqual(await copy('[data-act=copyBlock] >> nth=1'), 7); assert((await now()).includes('終わったら「ファイルに保存」') && (await now()).includes('次のクラス(2組)へ')); await shot('copied');
   const day = await page.evaluate(() => dayText(today()));
   const done = `いまここ 1組はコピー済みです(${day})。2組がまだです 次のクラス(2組)へ`;
   await tab('result'); assert.strictEqual(await now(), done); await page.reload(); assert.strictEqual(await now(), done);

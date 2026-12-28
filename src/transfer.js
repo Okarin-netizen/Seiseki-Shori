@@ -215,8 +215,9 @@ async function copyRows(c, list, skipRow) {
   if (!await copyText(tsv(list))) return;
   if (skipRow) c.skipRow = skipRow;
   rememberCopy(c, list);
-  const next = copyState(c).kind === 'done' && nextToCopy(c);
-  copied = { rows: list.length, first: `${noOf(list[0])} ${list[0].name}`, next: next && next.id };
+  const state = copyState(c), next = state.kind === 'done' && nextToCopy(c), nameOf = s => `${noOf(s)} ${s.name}`;
+  copied = { rows: list.length, first: nameOf(list[0]), next: next && next.id };
+  if (state.who) Object.assign(copied, { rest: state.who.length, restFirst: nameOf(state.who[0]) });
   changed(); renderKeepingFocus();
 }
 const classById = id => data.classes.find(c => c.id === id);

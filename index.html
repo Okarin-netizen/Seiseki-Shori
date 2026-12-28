@@ -199,7 +199,7 @@ button.att:hover{background:var(--accbg)}button.att:focus{outline:2px solid var(
 button.att[data-m="欠"]{background:var(--lo);color:var(--loink)}button.att[data-m="公"],button.att[data-m="停"]{background:var(--hi);color:var(--hiink)}button.att[data-m="外"]{background:#e9edf1;color:var(--sub);font-weight:400}
 td.why{white-space:normal;min-width:276px;max-width:276px}
 /* 評価の下に、確かめることを赤い字で書く */
-td.why2{white-space:normal;max-width:20em}td.why2>.note{white-space:nowrap}.pen{line-height:1.5;min-width:6.5em}.pen .note{display:inline-block;margin-right:4px}
+td.why2{white-space:normal;max-width:20em}td.why2>.note{white-space:nowrap}.keep{white-space:nowrap}.pen{line-height:1.5;min-width:6.5em}.pen .note{display:inline-block;margin-right:4px}
 /* 名簿の印。見出しに意味を書き、行は✓だけにする */
 th.flag,td.flag{text-align:center;padding:4px 8px}th.flag .note{display:block;font-size:12px;font-weight:400}td.flag label{display:block;margin:0;cursor:pointer}td.flag input{margin:0}
 .people tr.more>td{border-bottom:0}.people tr.ex>td{padding-top:0}.people tr.ex .exchange{margin-top:0}
@@ -238,7 +238,7 @@ footer{padding:14px;text-align:center}
 <body>
 <header>
   <div class="bar">
-    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.27.0)</span></h1>
+    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.27.1)</span></h1>
     <b id="titleText"></b><button class="link" id="titleEdit" data-act="titleEdit" title="年度・学年・教科を直す">直す</button>
     <span id="titleForm" hidden><label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
@@ -260,9 +260,10 @@ footer{padding:14px;text-align:center}
 <main id="main"></main>
 <input type="file" id="rosterFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
 <footer class="note">
-<div>ver 0.27.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.27.1 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary>更新履歴</summary>
 <table>
+<tr><td>ver 0.27.1</td><td>2026-12-28</td><td>分けてコピーするとき、1つ目を貼ったあとに残りの人数を「いまここ」で知らせるように。「3 要確認」の「表示する生徒」の言葉を、表の赤い字とそろえた</td></tr>
 <tr><td>ver 0.27.0</td><td>2026-12-28</td><td>説明書がなくても使えるように、迷いやすい8か所を直した。「1 名簿」の印は、表の見出しに意味を書き、行は✓を入れるだけに。「3 要確認」は、どの点が足りないか、どの境に近いかを、その評価の下に赤い字で出し、「点を入れる」でそのマスへ移れる。「4 結果・書き出し」は、コピーした組と日を覚え、保存や開き直しのあとも次のクラスを案内し、コピーのあとで評価が変わったら知らせる。「校務に入力しない」の生徒がいるときは、校務に行があるかを聞いて貼り方を決める。教科は名簿の取り込みで聞く。読めなかったときの知らせは、次の操作まで残す。説明の文を減らした。評価の計算は変わらない。前の版の保存ファイルもそのまま開ける</td></tr>
 <tr><td>ver 0.26.1</td><td>2026-12-28</td><td>生徒に付ける「飛ばす」の印を「校務に入力しない」に言いかえ。働きは同じで、前に付けた印もそのまま使える。「生徒ごとの設定とメモの列」を入れた CSV の「転記」の列は「校務への入力」(する・しない)に変更</td></tr>
 <tr><td>ver 0.26.0</td><td>2026-12-28</td><td>特別支援学級の生徒が、交流学級の何組何番で授業を受けているかを設定できるように。「1 名簿」の生徒の行で、交流学級の横に番号を入れると、その番号の順に並ぶ。同じ番号の生徒がいるときは、その場で知らせる。電子採点システム君の採点結果は、交流学級の組と番号の学籍番号でも結び付く。校務に貼る位置は「番号の順」も選べる</td></tr>
@@ -1367,7 +1368,7 @@ const attendClicks = {
 <script id="now-code">
 /* 札の下の「いまここ」: どこまで終わったかを1行で出し、次へ進むボタンを1つだけ付ける。
    クラスごとの点の入り具合も、ここで数える */
-let copied = null; /* 校務へのコピーの直後 { rows, first, next: 次のクラスの id } */
+let copied = null; /* 校務へのコピーの直後 { rows, first, next: 次のクラスの id, rest: まだコピーしていない人数, restFirst: その1人目 } */
 let failed = ''; /* うまくいかなかったことの知らせ。次の操作まで残す */
 let imported = 0; /* 名簿を取り込んだ直後の人数 */
 
@@ -1443,7 +1444,8 @@ function nowState() {
 }
 function nowCopied() {
   const next = data.classes.find(c => c.id === copied.next);
-  return { stick: true, text: `${copied.rows}行をコピーしました。校務の表で1人目(${copied.first})のマスを選び、貼り付けます。終わったら「ファイルに保存」`, button: next ? `<button class="next" data-act="nextClass" data-id="${next.id}">次のクラス(${esc(next.name)})へ</button>` : '' };
+  const end = copied.rest ? `貼ったら、残りの${copied.rest}人(${copied.restFirst}から)もコピーします` : '終わったら「ファイルに保存」';
+  return { stick: true, text: `${copied.rows}行をコピーしました。校務の表で1人目(${copied.first})のマスを選び、貼り付けます。${end}`, button: next ? `<button class="next" data-act="nextClass" data-id="${next.id}">次のクラス(${esc(next.name)})へ</button>` : '' };
 }
 /* 「3 要確認」を見ている間は、ここで何をするか */
 function nowChecking() {
@@ -3509,7 +3511,7 @@ function gradeSelects(row) {
   const sel = (key, list, value, auto) => `<select data-act="override" data-id="${st.id}" data-key="${key}"><option value="">${auto ? '自動: ' + auto : '(空欄)'}</option>${options(list.map(x => [x, x]), value)}</select>`;
   const refs = refTerms().map(t => evTerm(st, t));
   /* 1つの理由を1かたまりにして、途中で折り返さない */
-  const pen = (texts, button = '') => (texts.length ? `<div class="pen">${texts.map((t, i) => `<span class="note needText">${esc(t)}</span>${i ? '' : button}`).join(' ')}</div>` : '');
+  const pen = (texts, button = '') => (texts.length ? `<div class="pen">${texts.map((t, i) => `<span class="note needText">${esc(t).replace('ちょうど', '<span class="keep">ちょうど</span>')}</span>${i ? '' : button}`).join(' ')}</div>` : '');
   return data.settings.viewpoints.map(v => {
     const x = r.vp[v.id], why = vpReasons(row, v);
     const byTerm = refs.length ? `<span class="note" title="${termsText(refTerms())}の評価">学期 ${refs.map(p => p.vp[v.id].grade || '—').join('・')}</span>` : '';
@@ -3589,6 +3591,8 @@ function checkOfClass(c) {
 }
 const checkList = () => viewClasses().flatMap(checkOfClass);
 const EVERYONE = '全員';
+/* 「表示する生徒」に出す言葉。表の赤い字とそろえる */
+const REASON_WORDS = { 材料が少ない: '点が少ない', 未入力あり: '未入力', 境界に近い: '境に近い' };
 const isChecked = x => stateOf(x.st).checked === signature(x.st, stateOf(x.st), x.r);
 function viewCheck() {
   if (!data.classes.length) return noRoster();
@@ -3602,7 +3606,7 @@ function viewCheck() {
   const blank = viewClasses().filter(isBlankClass);
   const blankNote = blank.length ? `<div class="alert" id="blankClasses"><b>まだ点が入っていないクラス: ${esc(blank.map(c => c.name).join('・'))}(${blank.flatMap(c => c.students).filter(s => !isAway(s)).length}人)</b><br>点を入れると、確かめる生徒が下に並びます。</div>` : '';
   const list = checkFilter === EVERYONE ? everyone.map(st => marked.find(x => x.st === st) || { st, r: ev(st), reasons: [], plain: true }) : checkFilter ? having(checkFilter) : marked;
-  const filter = `<p><label>表示する生徒 <select data-act="checkFilter"><option value="">要確認の生徒(${marked.length}人)</option>${options([[EVERYONE, `全員(${everyone.length}人)`], ...REASONS.filter(n => having(n).length).map(n => [n, `${n}(${having(n).length}人)`])], checkFilter)}</select></label></p>`;
+  const filter = `<p><label>表示する生徒 <select data-act="checkFilter"><option value="">要確認の生徒(${marked.length}人)</option>${options([[EVERYONE, `全員(${everyone.length}人)`], ...REASONS.filter(n => having(n).length).map(n => [n, `${REASON_WORDS[n] || n}(${having(n).length}人)`])], checkFilter)}</select></label></p>`;
   return `<section>${heading(`${esc(viewName())}の要確認`, `${periodLabel(period)}、${marked.length}人のうち未確認 ${left}人`)}${partialNote()}${missingSetup()}${blankNote}
 ${refTerms().length ? `<p class="info">${periodLabel(period)}の評定は、「参考」の列の各学期の評定を見ながら選べます。要確認でない生徒も直すときは、「表示する生徒」を「全員」にしてください。${unusedTerms()}</p>` : ''}${HOWTO}${filter}
 ${list.length ? `<div class="scroll"><table><tr><th title="付けたあとで点や評価が変わると、✓は外れます">確認済み</th>${classHead()}<th>番号 氏名</th><th>扱い</th><th>メモ / 直した理由</th>${data.settings.viewpoints.map(v => `<th class="vp">${esc(v.name)}</th>`).join('')}${refTerms().map(t => `<th class="ref">参考<br>${termLabel(t)}<br>評定</th>`).join('')}<th>${refTerms().length ? periodLabel(period) + '<br>' : ''}評定</th></tr>
@@ -3843,8 +3847,9 @@ async function copyRows(c, list, skipRow) {
   if (!await copyText(tsv(list))) return;
   if (skipRow) c.skipRow = skipRow;
   rememberCopy(c, list);
-  const next = copyState(c).kind === 'done' && nextToCopy(c);
-  copied = { rows: list.length, first: `${noOf(list[0])} ${list[0].name}`, next: next && next.id };
+  const state = copyState(c), next = state.kind === 'done' && nextToCopy(c), nameOf = s => `${noOf(s)} ${s.name}`;
+  copied = { rows: list.length, first: nameOf(list[0]), next: next && next.id };
+  if (state.who) Object.assign(copied, { rest: state.who.length, restFirst: nameOf(state.who[0]) });
   changed(); renderKeepingFocus();
 }
 const classById = id => data.classes.find(c => c.id === id);

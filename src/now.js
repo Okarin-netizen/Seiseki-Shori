@@ -1,6 +1,6 @@
 /* 札の下の「いまここ」: どこまで終わったかを1行で出し、次へ進むボタンを1つだけ付ける。
    クラスごとの点の入り具合も、ここで数える */
-let copied = null; /* 校務へのコピーの直後 { rows, first, next: 次のクラスの id } */
+let copied = null; /* 校務へのコピーの直後 { rows, first, next: 次のクラスの id, rest: まだコピーしていない人数, restFirst: その1人目 } */
 let failed = ''; /* うまくいかなかったことの知らせ。次の操作まで残す */
 let imported = 0; /* 名簿を取り込んだ直後の人数 */
 
@@ -76,7 +76,8 @@ function nowState() {
 }
 function nowCopied() {
   const next = data.classes.find(c => c.id === copied.next);
-  return { stick: true, text: `${copied.rows}行をコピーしました。校務の表で1人目(${copied.first})のマスを選び、貼り付けます。終わったら「ファイルに保存」`, button: next ? `<button class="next" data-act="nextClass" data-id="${next.id}">次のクラス(${esc(next.name)})へ</button>` : '' };
+  const end = copied.rest ? `貼ったら、残りの${copied.rest}人(${copied.restFirst}から)もコピーします` : '終わったら「ファイルに保存」';
+  return { stick: true, text: `${copied.rows}行をコピーしました。校務の表で1人目(${copied.first})のマスを選び、貼り付けます。${end}`, button: next ? `<button class="next" data-act="nextClass" data-id="${next.id}">次のクラス(${esc(next.name)})へ</button>` : '' };
 }
 /* 「3 要確認」を見ている間は、ここで何をするか */
 function nowChecking() {

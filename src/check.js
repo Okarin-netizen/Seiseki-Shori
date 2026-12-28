@@ -5,7 +5,7 @@ function gradeSelects(row) {
   const sel = (key, list, value, auto) => `<select data-act="override" data-id="${st.id}" data-key="${key}"><option value="">${auto ? '自動: ' + auto : '(空欄)'}</option>${options(list.map(x => [x, x]), value)}</select>`;
   const refs = refTerms().map(t => evTerm(st, t));
   /* 1つの理由を1かたまりにして、途中で折り返さない */
-  const pen = (texts, button = '') => (texts.length ? `<div class="pen">${texts.map((t, i) => `<span class="note needText">${esc(t)}</span>${i ? '' : button}`).join(' ')}</div>` : '');
+  const pen = (texts, button = '') => (texts.length ? `<div class="pen">${texts.map((t, i) => `<span class="note needText">${esc(t).replace('ちょうど', '<span class="keep">ちょうど</span>')}</span>${i ? '' : button}`).join(' ')}</div>` : '');
   return data.settings.viewpoints.map(v => {
     const x = r.vp[v.id], why = vpReasons(row, v);
     const byTerm = refs.length ? `<span class="note" title="${termsText(refTerms())}の評価">学期 ${refs.map(p => p.vp[v.id].grade || '—').join('・')}</span>` : '';
@@ -85,6 +85,8 @@ function checkOfClass(c) {
 }
 const checkList = () => viewClasses().flatMap(checkOfClass);
 const EVERYONE = '全員';
+/* 「表示する生徒」に出す言葉。表の赤い字とそろえる */
+const REASON_WORDS = { 材料が少ない: '点が少ない', 未入力あり: '未入力', 境界に近い: '境に近い' };
 const isChecked = x => stateOf(x.st).checked === signature(x.st, stateOf(x.st), x.r);
 function viewCheck() {
   if (!data.classes.length) return noRoster();
@@ -98,7 +100,7 @@ function viewCheck() {
   const blank = viewClasses().filter(isBlankClass);
   const blankNote = blank.length ? `<div class="alert" id="blankClasses"><b>まだ点が入っていないクラス: ${esc(blank.map(c => c.name).join('・'))}(${blank.flatMap(c => c.students).filter(s => !isAway(s)).length}人)</b><br>点を入れると、確かめる生徒が下に並びます。</div>` : '';
   const list = checkFilter === EVERYONE ? everyone.map(st => marked.find(x => x.st === st) || { st, r: ev(st), reasons: [], plain: true }) : checkFilter ? having(checkFilter) : marked;
-  const filter = `<p><label>表示する生徒 <select data-act="checkFilter"><option value="">要確認の生徒(${marked.length}人)</option>${options([[EVERYONE, `全員(${everyone.length}人)`], ...REASONS.filter(n => having(n).length).map(n => [n, `${n}(${having(n).length}人)`])], checkFilter)}</select></label></p>`;
+  const filter = `<p><label>表示する生徒 <select data-act="checkFilter"><option value="">要確認の生徒(${marked.length}人)</option>${options([[EVERYONE, `全員(${everyone.length}人)`], ...REASONS.filter(n => having(n).length).map(n => [n, `${REASON_WORDS[n] || n}(${having(n).length}人)`])], checkFilter)}</select></label></p>`;
   return `<section>${heading(`${esc(viewName())}の要確認`, `${periodLabel(period)}、${marked.length}人のうち未確認 ${left}人`)}${partialNote()}${missingSetup()}${blankNote}
 ${refTerms().length ? `<p class="info">${periodLabel(period)}の評定は、「参考」の列の各学期の評定を見ながら選べます。要確認でない生徒も直すときは、「表示する生徒」を「全員」にしてください。${unusedTerms()}</p>` : ''}${HOWTO}${filter}
 ${list.length ? `<div class="scroll"><table><tr><th title="付けたあとで点や評価が変わると、✓は外れます">確認済み</th>${classHead()}<th>番号 氏名</th><th>扱い</th><th>メモ / 直した理由</th>${data.settings.viewpoints.map(v => `<th class="vp">${esc(v.name)}</th>`).join('')}${refTerms().map(t => `<th class="ref">参考<br>${termLabel(t)}<br>評定</th>`).join('')}<th>${refTerms().length ? periodLabel(period) + '<br>' : ''}評定</th></tr>
