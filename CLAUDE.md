@@ -24,7 +24,7 @@
 - 計算(画面を使わない): `core.js` … 評価・評定・名簿・照らし合わせ / `xlsx.js` … Excel の名簿 / `merge.js` … 先生ごとのファイルをまとめる(後ろの半分は、その画面)
 - データと保存: `data.js` … データの形と `normalize` / `store.js` … ブラウザの控え / `book.js` … 自動保存・「元に戻す」・ほかのタブ / `file.js` … ファイルに保存・開く / `lock.js` … パスワード
 - 画面の土台: `state.js` … 今の状態と、どの画面でも使う小さな関数 / `screen.js` … 枠と描き直し、いちばん上の年度・学年・教科 / `now.js` … 「いまここ」の1行と、「入力中」の数え方 / `events.js` … クリック・入力・キー・貼り付け / `actions.js` … 操作の表 / `start.js` … 開いたとき
-- 画面ごと: `roster.js` … 1 名簿 / `import.js` … 名簿の読み込み / `exchange.js` … 交流学級 / `scores.js` … 2 得点 / `score-import.js` … 採点結果の取り込み / `check.js` … 3 要確認 / `transfer.js` … 4 結果の転記と CSV、コピーした組の覚え / `report.js` … 4 結果の分布・内訳・一覧・照らし合わせ / `attend.js` … 出欠 / `settings.js` … 基準の設定 / `data-view.js` … データと控え / `sample.js` … 見本
+- 画面ごと: `roster.js` … 1 名簿 / `import.js` … 名簿の読み込み / `exchange.js` … 交流学級 / `scores.js` … 2 得点 / `score-import.js` … 採点結果の取り込み / `check.js` … 3 要確認 / `transfer.js` … 4 結果の転記と CSV、コピーした組の覚え / `report.js` … 4 結果の分布・内訳・一覧・照らし合わせ / `attend.js` … 出欠 / `settings.js` … 基準の設定 / `data-view.js` … データと控え / `sample.js` … 見本 / `help.js` … 使い方Q&A(質問・答え・検索の言葉)
 - ボタンや入力欄(`data-act`)の操作は、その画面のファイルの最後の `…Clicks`・`…Changes` に書く
 - 選ぶ欄は `options`、CSV は `toCsv`、文字の比べ方は `plainText`、名前の順は `compareNames` を使う(同じものを作らない)
 - `src/template.html` … 画面の枠、見た目、更新履歴
@@ -33,8 +33,9 @@
 ## 直したら
 
 1. `src/template.html` の版(見出し・下の表記・更新履歴の3か所)を上げる
-2. `node src/build.js` で `index.html` を作る
-3. `npm test` を流す(計算・画面・控え・採点結果の取り込み・分布と内訳・交流学級・ファイルをまとめる・パスワード・使いやすさ・「いまここ」と打ち間違い・出欠・年度の途中の名簿の直し・説明書なしの案内・見た目の14個を同時に流す。約15秒)。不具合を直したら、それが戻らないことを確かめるテストを足す
-4. PR(下書き)を出す。GitHub でも同じテストが流れる。緑を確かめ、赤のままマージしない
+2. ボタンや欄の名前・操作を変えたら、`help.js` の答えも直す(画面にない名前は `test-help.js` が見つける。操作の説明が合っているかは、読んで確かめる)
+3. `node src/build.js` で `index.html` を作る
+4. `npm test` を流す(計算・画面・控え・採点結果の取り込み・分布と内訳・交流学級・ファイルをまとめる・パスワード・使いやすさ・「いまここ」と打ち間違い・出欠・年度の途中の名簿の直し・説明書なしの案内・見た目・使い方Q&Aの15個を同時に流す。約15秒)。不具合を直したら、それが戻らないことを確かめるテストを足す
+5. PR(下書き)を出す。GitHub でも同じテストが流れる。緑を確かめ、赤のままマージしない
 
 main に入ると公開ページ(https://okarin-netizen.github.io/Seiseki-Shori/ )に自動で出ます。マージは岡田の「はい」を待ちます。

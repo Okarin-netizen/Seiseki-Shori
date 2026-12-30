@@ -21,7 +21,7 @@ const openFold = require('./test-open.js');
 
   assert((await text('.title')).includes('年度 (学年・教科は未入力)')); assert.strictEqual(await page.isVisible('#grade'), false);
   // 札は作業の順。名簿がない間はクラスの欄を出さず、どの札からも名簿へ行ける
-  assert.deepStrictEqual(await page.locator('#tabs button').allInnerTexts(), ['1 名簿', '2 得点', '3 要確認', '4 結果・書き出し', '出欠', '基準の設定', 'データと控え']);
+  assert.deepStrictEqual(await page.locator('#tabs button').allInnerTexts(), ['1 名簿', '2 得点', '3 要確認', '4 結果・書き出し', '出欠', '基準の設定', 'データと控え', '使い方Q&A']);
   assert.strictEqual(await page.isVisible('#classSel'), false);
   for (const k of ['scores', 'check', 'result', 'attend']) { await tab(k); await page.click('#main [data-act=go]'); assert.strictEqual(await page.evaluate(() => tab), 'roster', k); }
 

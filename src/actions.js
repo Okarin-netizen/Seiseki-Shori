@@ -28,5 +28,6 @@ const clickActions = {
   ...titleClicks,
   ...attendClicks,
   ...reportClicks,
-  ...mergeClicks
+  ...mergeClicks,
+  ...helpClicks
 };
