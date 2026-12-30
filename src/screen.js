@@ -37,7 +37,7 @@ function closeTitle() {
 }
 const titleClicks = { titleEdit: () => openTitle('year'), titleClose: closeTitle };
 /* 見出し札ごとの画面 */
-const VIEWS = { settings: viewSettings, roster: viewRoster, scores: viewScores, attend: viewAttend, check: viewCheck, result: viewResult, data: viewData };
+const VIEWS = { settings: viewSettings, roster: viewRoster, scores: viewScores, attend: viewAttend, check: viewCheck, result: viewResult, data: viewData, help: viewHelp };
 function render() {
   classId = isAll() ? whole().key : cls() ? cls().id : null;
   if (!periodList(data.settings).some(p => p.key === period) || (data.settings.terms === 2 && period === '3')) period = '1';

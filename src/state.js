@@ -6,7 +6,7 @@ const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&a
 let seq = 0;
 const uid = p => p + Date.now().toString(36) + (seq++).toString(36);
 /* 番号の札は、左から順にたどる。番号のない札は、必要なときだけ開く */
-const TABS = [['roster', '1 名簿'], ['scores', '2 得点'], ['check', '3 要確認'], ['result', '4 結果・書き出し'], ['attend', '出欠'], ['settings', '基準の設定'], ['data', 'データと控え']];
+const TABS = [['roster', '1 名簿'], ['scores', '2 得点'], ['check', '3 要確認'], ['result', '4 結果・書き出し'], ['attend', '出欠'], ['settings', '基準の設定'], ['data', 'データと控え'], ['help', '使い方Q&amp;A']];
 
 let data = emptyData();
 let tab = 'settings';

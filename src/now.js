@@ -9,6 +9,7 @@ function showFailure(text) { failed = text; showNow(); }
 const goButton = to => `<button class="next" data-act="go" data-to="${to}">${tabName(to)}へ</button>`;
 function goTab(to) {
   tab = to; folds = {}; itemsOpen = false; imported = 0; titleOpen = false; exemptNote = false; pasteFailed = '';
+  if (to === 'help') focusSearch();
 }
 
 /* 点を入れる生徒。転出・授業を受けていない・保留の生徒は数えない */

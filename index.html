@@ -218,6 +218,9 @@ ul.list{margin:4px 0 0;padding-left:1.3em;max-height:10em;overflow:auto}
 tr.now td{background:var(--accbg)}
 tr.sum td{font-weight:700;background:var(--head);border-top:2px solid var(--rule2)}
 
+/* 使い方Q&A。1問ごとに横の罫で分ける */
+.qa{border-bottom:1px solid var(--rule);padding:6px 0}.qa:last-child{border-bottom:0}.sheet .qa:last-child{padding-bottom:0}#help label input{margin-left:6px}#qaList [role=status] button{margin-left:10px}.qa[open]>summary{margin-bottom:4px;font-weight:700}.qa p,.qa ol{margin:4px 0 6px 18px;max-width:46em}.qa ol{padding-left:1.4em}
+
 /* 印刷する紙とパスワードの箱 */
 .paper{max-width:900px}.paper h3{break-after:avoid}.paper table{margin:4px 0}.paper .part{break-inside:avoid}.paper table.wide{width:100%}.paper th{white-space:normal}
 .verdict{margin:4px 0 0}.verdict b{font-size:16px;margin:0 6px 0 2px}
@@ -244,7 +247,7 @@ footer{padding:14px;text-align:center}
 <body>
 <header>
   <div class="bar">
-    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.27.2)</span></h1>
+    <div class="title"><h1>成績処理<span class="note">(試作版 ver 0.28.0)</span></h1>
     <b id="titleText"></b><button class="link" id="titleEdit" data-act="titleEdit" title="年度・学年・教科を直す">直す</button>
     <span id="titleForm" hidden><label>年度 <input id="year" size="4" maxlength="4" inputmode="numeric" placeholder="2026"></label>
     <label>学年 <select id="grade"></select></label>
@@ -266,9 +269,10 @@ footer{padding:14px;text-align:center}
 <main id="main"></main>
 <input type="file" id="rosterFile" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
 <footer class="note">
-<div>ver 0.27.2 ・ © 2026 技術　岡田 ・ MITライセンス</div>
+<div>ver 0.28.0 ・ © 2026 技術　岡田 ・ MITライセンス</div>
 <details id="history"><summary>更新履歴</summary>
 <table>
+<tr><td>ver 0.28.0</td><td>2026-12-30</td><td>「使い方Q&amp;A」の画面を追加。困ったときの操作を、言葉で探せる。ひらがなや文のままでも探せ、答えからその画面へ移れる。評価の計算と保存の形は変わらない</td></tr>
 <tr><td>ver 0.27.2</td><td>2026-12-28</td><td>見た目をそろえた。印刷した成績一覧と1人分の内訳に出ていた太い縦の線をなくした。画面を大きく表示しても、「1 名簿」の「直す」「消す」が隠れない。「3 要確認」は欄の上端をそろえ、赤い字が言葉の途中で折れない。「貼る前に確かめること」のボタンを右端にそろえた。名簿の取り込みで、教科の欄を打つ前から赤くしない</td></tr>
 <tr><td>ver 0.27.1</td><td>2026-12-28</td><td>分けてコピーするとき、1つ目を貼ったあとに残りの人数を「いまここ」で知らせるように。「3 要確認」の「表示する生徒」の言葉を、表の赤い字とそろえた</td></tr>
 <tr><td>ver 0.27.0</td><td>2026-12-28</td><td>説明書がなくても使えるように、迷いやすい8か所を直した。「1 名簿」の印は、表の見出しに意味を書き、行は✓を入れるだけに。「3 要確認」は、どの点が足りないか、どの境に近いかを、その評価の下に赤い字で出し、「点を入れる」でそのマスへ移れる。「4 結果・書き出し」は、コピーした組と日を覚え、保存や開き直しのあとも次のクラスを案内し、コピーのあとで評価が変わったら知らせる。「校務に入力しない」の生徒がいるときは、校務に行があるかを聞いて貼り方を決める。教科は名簿の取り込みで聞く。読めなかったときの知らせは、次の操作まで残す。説明の文を減らした。評価の計算は変わらない。前の版の保存ファイルもそのまま開ける</td></tr>
@@ -1384,6 +1388,7 @@ function showFailure(text) { failed = text; showNow(); }
 const goButton = to => `<button class="next" data-act="go" data-to="${to}">${tabName(to)}へ</button>`;
 function goTab(to) {
   tab = to; folds = {}; itemsOpen = false; imported = 0; titleOpen = false; exemptNote = false; pasteFailed = '';
+  if (to === 'help') focusSearch();
 }
 
 /* 点を入れる生徒。転出・授業を受けていない・保留の生徒は数えない */
@@ -2019,7 +2024,7 @@ const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&a
 let seq = 0;
 const uid = p => p + Date.now().toString(36) + (seq++).toString(36);
 /* 番号の札は、左から順にたどる。番号のない札は、必要なときだけ開く */
-const TABS = [['roster', '1 名簿'], ['scores', '2 得点'], ['check', '3 要確認'], ['result', '4 結果・書き出し'], ['attend', '出欠'], ['settings', '基準の設定'], ['data', 'データと控え']];
+const TABS = [['roster', '1 名簿'], ['scores', '2 得点'], ['check', '3 要確認'], ['result', '4 結果・書き出し'], ['attend', '出欠'], ['settings', '基準の設定'], ['data', 'データと控え'], ['help', '使い方Q&amp;A']];
 
 let data = emptyData();
 let tab = 'settings';
@@ -2392,7 +2397,7 @@ function closeTitle() {
 }
 const titleClicks = { titleEdit: () => openTitle('year'), titleClose: closeTitle };
 /* 見出し札ごとの画面 */
-const VIEWS = { settings: viewSettings, roster: viewRoster, scores: viewScores, attend: viewAttend, check: viewCheck, result: viewResult, data: viewData };
+const VIEWS = { settings: viewSettings, roster: viewRoster, scores: viewScores, attend: viewAttend, check: viewCheck, result: viewResult, data: viewData, help: viewHelp };
 function render() {
   classId = isAll() ? whole().key : cls() ? cls().id : null;
   if (!periodList(data.settings).some(p => p.key === period) || (data.settings.terms === 2 && period === '3')) period = '1';
@@ -3989,6 +3994,146 @@ function sampleData() {
   return d;
 }
 
+/* 「使い方Q&A」の画面。質問と答えの一覧と、言葉での検索 */
+/* 1件は { id, q: 質問, a: 答え(文か、手順の並び), to: 行き先の画面, view: 「4 結果」の中の画面, words: 質問にない言い方と読みがな }。
+   画面のボタンや欄の名前を変えたら、ここの「 」の中も直す(test-help.js が、画面にない言葉を見つける) */
+const QA = [
+  { title: 'はじめる', list: [
+    { id: 'start', q: '何から始めればよいですか', a: ['「1 名簿」で名簿を読み込む', '「2 得点」でテストや提出物を足し、点を入れる', '「3 要確認」で、迷う生徒の評価を確かめる', '「4 結果・書き出し」で評価をコピーし、校務に貼る', '右上の「ファイルに保存」を押す'], after: '次にすることは、いつも画面の上の「いまここ」に出ます。', to: 'roster', words: '使い方 手順 流れ 順番 最初 はじめ 初めて つかいかた てじゅん' },
+    { id: 'sample', q: '本物の名簿を入れる前に試せますか', a: '「1 名簿」の「架空の見本データで試す」を押すと、架空の生徒で一通り試せます。すでに名簿があるときは、「名簿を読み込む」を開くとボタンが出ます。見本は別のデータとして開くので、入れた成績は消えません。', to: 'roster', words: '練習 お試し テスト用 見本 サンプル れんしゅう ためす みほん' },
+    { id: 'title', q: '年度・学年・教科を直すには', a: '画面のいちばん上の、年度・学年・教科の横にある「直す」を押します。', words: '変更 間違えた 名前 題 ねんど がくねん きょうか なおす' },
+    { id: 'private', q: '入れた成績が外に送られることはありますか', a: 'ありません。使っているパソコンのブラウザと、自分で保存したファイルにだけ残ります。', words: '個人情報 安全 セキュリティ 送信 漏れる クラウド こじんじょうほう あんぜん' },
+    { id: 'offline', q: 'インターネットにつながらなくても使えますか', a: '開いたあとは、つながっていなくても使えます。公開ページを開き直すときは、インターネットが必要です。', words: 'ネット オフライン wifi 通信 接続 つうしん' }
+  ] },
+  { title: '名簿', list: [
+    { id: 'roster-file', q: 'どんな名簿を読み込めますか', a: '校務から出した CSV か、Excel(.xlsx)です。氏名の列があれば読めます。組の列があれば、全クラスを一度に読み込みます。Excel の表をコピーして貼ることもできます。古い形の Excel(.xls)は、Excel で開いて .xlsx か CSV で保存し直してください。', to: 'roster', words: 'エクセル 取り込み 形式 ひな形 スズキ校務 めいぼ よみこむ とりこみ' },
+    { id: 'roster-wrong', q: '番号や氏名の列が、違う列で読まれてしまいます', a: '取り込む前の画面で「読み取り方が違うときは直す」を開き、列を選び直します。青い見出しが、アプリの読み取り方です。', to: 'roster', words: '読めない 読み込めない ずれる おかしい 見出し 名簿 れつ よめない' },
+    { id: 'roster-grade', q: '名簿に、ほかの学年の生徒も入っています', a: '取り込む前の画面の「取り込む学年」で、使う学年だけを選びます。', to: 'roster', words: '全校 全学年 学年全体 混ざる ぜんこう がくねん' },
+    { id: 'roster-again', q: '名簿を入れ直すと、入れた点は消えますか', a: '同じ組で氏名が同じ生徒の点は、そのまま残ります。新しい名簿にいない生徒は消えますが、その前に名前を出して「消えてよい」かを聞きます。「転出」の印が付いた生徒は消えません。組が変わった生徒は、入れ直す前に「直す」で組を変えておいてください。', to: 'roster', words: '更新 差しかえ 年度の途中 得点 引き継ぎ こうしん いれなおす きえる' },
+    { id: 'move-in', q: '転入生を1人足すには', a: '「1 名簿」の表の下の「転入などで1人足す」に、番号・氏名・組を入れて「足す」を押します。', to: 'roster', words: '追加 転校 増やす 生徒 てんにゅう ついか てんこう' },
+    { id: 'move-out', q: '転出した生徒はどうしますか', a: '「1 名簿」で「転出」に✓を付けます。点は残り、要確認や校務に貼る表から外れます。「消す」を押すと点も消えるので、まちがって足した生徒にだけ使います。', to: 'roster', words: '転校 いなくなった 削除 除く 外す てんしゅつ てんこう さくじょ' },
+    { id: 'class-change', q: '生徒の組・番号・氏名を直すには', a: '「1 名簿」の生徒の行の「直す」を押し、書き直して「保存」を押します。組を変えても、点は一緒に移ります。', to: 'roster', words: 'クラス替え 変更 名字 苗字 改姓 間違い 出席番号 くみ なまえ みょうじ' },
+    { id: 'exchange', q: '特別支援学級の生徒を、交流学級に入れるには', a: '「1 名簿」の生徒の行で、「交流学級」の組を選び、その学級での番号を入れます。授業を受けていなければ「受けていない」を選びます。すると、名簿に残したまま、得点・要確認・校務に貼る表から外れます。', to: 'roster', words: '特支 支援級 交流 受けていない とくべつしえん こうりゅう' },
+    { id: 'support-class', q: '特別支援学級なのに、交流学級を選ぶ欄が出ません', a: '上の「クラス」でその学級を選び、「1 名簿」の「この学級は特別支援学級」に✓を付けます。学級の名前だけでは分からないときがあるためです。', to: 'roster', words: '特支 支援級 表示されない とくべつしえん こうりゅう' }
+  ] },
+  { title: '得点', list: [
+    { id: 'test-add', q: 'テストや提出物を足すには', a: '上の「期間」で学期を選び、「2 得点」の「テスト・提出物を足す」に、名前と観点ごとの満点を入れて「足す」を押します。満点を入れた観点だけができます。', to: 'scores', words: '追加 作る 小テスト レポート 作品 評価項目 列 ついか ていしゅつぶつ' },
+    { id: 'typing', q: '点を速く入れるには', a: '点を打って Enter を押すと、次の生徒へ進みます。矢印キーで上下左右に移れます。Excel の点をコピーして、表のマスに貼ることもできます。打ちまちがえた点は、そのマスに打ち直すと変わります。', to: 'scores', words: '点数 修正 訂正 excel 入力 キーボード エクセル 貼り付け 移動 まとめて にゅうりょく はりつけ' },
+    { id: 'absent', q: 'テストを欠席した生徒はどう入れますか', a: 'そのマスに「免」と打ちます。そのテストは満点からも外れ、受けたものだけで評価します。「欠」と打っても「免」になります。', to: 'scores', words: '休み 休んだ 未受験 受けていない 公欠 けっせき やすみ めん' },
+    { id: 'zero', q: '「0」と「免」と空欄は、どう違いますか', a: '「0」は0点として数えます。「免」は、そのテストがなかったものとして、満点からも外します。空欄も計算から外れますが、入れ忘れかもしれないので「3 要確認」に出ます。未提出を0点にするかは、先生が決めて「0」か「免」を入れてください。', to: 'scores', words: '未提出 出していない 未入力 ゼロ 0点 くうらん めん みていしゅつ' },
+    { id: 'long-absent', q: '長く休んでいる生徒はどうしますか', a: '一部を受けているなら、「2 得点」の「まとめて「免」にする」で、受けていない分を「免」にします。ほとんど受けていないなら、「1 名簿」で「保留」に✓を付けます。', to: 'scores', words: '長欠 不登校 欠席 休み ちょうけつ ふとうこう けっせき' },
+    { id: 'saiten', q: '電子採点システム君の結果を取り込むには', a: '「2 得点」の「採点結果のファイルから入れる」を押し、採点表の CSV を選びます。番号と氏名のある Excel や CSV も使えます。入る点を確かめてから取り込みます。', to: 'scores', words: 'マークシート デジタル採点 取り込み 読み込み csv エクセル でんしさいてん とりこみ' },
+    { id: 'red-cell', q: '点を打つと、マスが赤くなって入りません', a: '満点より大きい点か、読めない字が入っています。表の上の赤い字に理由が出ます。打ち直すか、Esc を押すと元に戻ります。満点の方が違うときは、「足したものを直す・並べ替える」で満点を直します。', to: 'scores', words: 'エラー 入力できない 満点を超える 赤い まんてん にゅうりょく' },
+    { id: 'item-edit', q: 'テストの名前や満点を直す、または消すには', a: '「2 得点」の「足したものを直す・並べ替える」を開きます。名前・学期・観点・満点を直せます。「削除」を押すと、全クラスの点も消えます。', to: 'scores', words: '変更 編集 削除 並び順 順番 まんてん さくじょ へんこう' },
+    { id: 'weight', q: 'テストごとに重みを変えられますか', a: '「2 得点」の「足したものを直す・並べ替える」の「重み」で変えます。2 にすると2倍に数えます。0 にすると参考だけになり、評価には数えません。', to: 'scores', words: '割合 比率 倍 配分 数えない 参考 おもみ わりあい ひりつ' },
+    { id: 'item-copy', q: '前の学期と同じテストや提出物を使うには', a: '新しい学期を選ぶと、「2 得点」に前の学期の分を写すボタンが出ます。写すのは名前・観点・満点・重みだけで、点は写しません。', to: 'scores', words: 'コピー 使い回し 2学期 複製 うつす つかいまわし' }
+  ] },
+  { title: '出欠', list: [
+    { id: 'attend', q: '授業の欠席を記録するには', a: '上の「クラス」と「期間」を選び、「出欠」で授業の日を足します。初めは全員が参加になるので、休んだ生徒のマスだけを押します。押すたびに、欠席・公欠・出席停止・対象外の順で変わります。', to: 'attend', words: '出席 参加 公欠 忌引 出停 しゅっけつ けっせき こうけつ' },
+    { id: 'attend-grade', q: '欠席が多いと、評価は下がりますか', a: '下がりません。出欠は回数を数えるだけで、評価の計算には使いません。回数は「3 要確認」と「1人分の内訳」にも出ます。', to: 'attend', words: '出席数 影響 計算 しゅっけつ けっせき えいきょう' }
+  ] },
+  { title: '評価と評定', list: [
+    { id: 'cuts', q: 'A・B・C の基準を変えるには', a: '「基準の設定」の「段階と基準」で、下限の数字を書きかえます。下限ちょうどは上の段階です。初めの値は仮のものなので、学校の基準に直してください。', to: 'settings', words: '割合 パーセント 80% 50% 境目 ボーダー 評価基準 きじゅん わりあい' },
+    { id: 'five', q: 'A○ や C○ のある5段階にするには', a: '「基準の設定」で「5段階」を選びます。C○ は、C と B の間の段階です。', to: 'settings', words: '3段階 aまる cまる 丸 段階 だんかい' },
+    { id: 'hyotei', q: '評定の5〜1は、どう決まりますか', a: '観点ごとの評価を点に換え、その合計で決めます。3段階の初めの値は A が3点、B が2点、C が1点で、合計9点なら5です。換え方は「基準の設定」の「評定の案」で変えられます。', to: 'settings', words: '計算 5段階評定 換算 成績 ひょうてい けいさん' },
+    { id: 'no-grade', q: '評価や評定が「—」のまま出ません', a: '評価は、その観点に点が1つもないと出ません。評定は、すべての観点の評価がそろうと出ます。点があるのに出ないときは、「保留」の✓が付いていないかと、「基準の設定」に赤い枠の知らせがないかを確かめてください。', to: 'scores', words: '表示されない 空欄 計算されない 出ない ひょうか ひょうてい でない' },
+    { id: 'override', q: '評価や評定を、先生が手で直せますか', a: '「3 要確認」で、評価の欄から選び直します。一覧にいない生徒は、「表示する生徒」を「全員」にすると出ます。「直した理由」も書いておけます。自動に戻すときは、欄のいちばん上の「自動」を選びます。', to: 'check', words: '変更 修正 手直し 上げる 下げる 書きかえ しゅうせい てなおし へんこう' },
+    { id: 'near', q: '「3 要確認」には、どんな生徒が出ますか', a: '点が未入力の生徒、基準の境に近い生徒、手で直した生徒、「保留」などの印を付けた生徒です。理由は、評価の下の赤い字で分かります。評価を見て、よければ左の□に✓を付けます。', to: 'check', words: '確認 赤い字 一覧 境目 ボーダー ようかくにん きじゅん' },
+    { id: 'check-off', q: '付けた「確認済み」の✓が外れました', a: '✓を付けたあとで、点・評価・印・メモのどれかが変わったためです。もう一度確かめて、✓を付けてください。', to: 'check', words: 'チェック 消えた 勝手に かくにんずみ はずれる' },
+    { id: 'flags', q: '「保留」「校務に入力しない」「気になる」の違いは', a: '「保留」は、その期間の評価を自動で出しません。「校務に入力しない」は、評価は出して、校務に貼る表からだけ外します。「気になる」は、評価を変えずに「3 要確認」に出します。どれも「1 名簿」で✓を付けます。', to: 'roster', words: '印 飛ばす 除く 特別支援 ほりゅう しるし とばす' },
+    { id: 'year', q: '学年末や調査書の評定を出すには', a: '上の「期間」で「学年末」か「調査書」を選びます。出し方は、得点をまとめて判定するか、学期の平均かを、「基準の設定」の「学期・学年末・調査書」で選べます。調査書に使う学期もそこで選びます。', to: 'settings', words: '内申 内申点 1年間 通年 3学期 平均 がくねんまつ ちょうさしょ ないしん' },
+    { id: 'year-fix', q: '学期で手直しした評価が、学年末に反映されません', a: '学年末を「得点をまとめて判定」で出していると、学期の手直しは使いません。「期間」を「学年末」にして「3 要確認」で直すか、「基準の設定」で「学期の平均」に変えてください。', to: 'settings', words: '手で直した 調査書 違う 合わない がくねんまつ てなおし はんえい' },
+    { id: 'round', q: '80%に見えるのに A にならないことはありますか', a: 'ありません。得点率は切り捨てで出しています。たとえば 79.96% は「79.9%」と出て、基準の80%には届いていないことが分かります。', words: '四捨五入 端数 小数 表示 得点率 ししゃごにゅう きりすて' },
+    { id: 'viewpoint', q: '観点の名前や数を変えるには', a: '「基準の設定」の「観点」で直します。数を変えたときは、評定の範囲も直すように知らせが出ます。', to: 'settings', words: '知識・技能 思考・判断・表現 主体的 追加 削除 かんてん' },
+    { id: 'terms', q: '2学期制(前期・後期)で使えますか', a: '「基準の設定」の「学期・学年末・調査書」で「2学期制(前期・後期)」を選びます。', to: 'settings', words: '二学期制 3学期制 ぜんき こうき' },
+    { id: 'trial', q: '基準を変えると、A の人数がどう変わるか見られますか', a: '「4 結果・書き出し」の「分布と平均」で、「基準を変えると人数がどう変わるか試す」を開きます。試すだけなら、評価は変わりません。平均点もこの画面で見られます。', to: 'result', view: 'stats', words: '分布 平均点 シミュレーション 割合 ぶんぷ へいきん' }
+  ] },
+  { title: '校務に貼る・印刷', list: [
+    { id: 'paste', q: '校務に成績を貼るには', a: ['上の「クラス」と「期間」を選び、「4 結果・書き出し」を開く', '「貼る前に確かめること」を見て、コピーのボタンを押す', '校務の表で、1人目のマスを選んで貼り付ける(Ctrl + V)', '次のクラスも同じようにする'], to: 'result', view: 'transfer', words: '転記 コピー 貼り付け 入力 スズキ校務 こうむ てんき はりつけ' },
+    { id: 'shift', q: '校務に貼ると、行がずれます', a: '校務の表とアプリの表で、生徒の並びが違うときに起きます。「校務に入力しない」や「転出」の生徒がいると、校務の画面に行があるかを聞くので、合う方を選んでください。交流の生徒は、「校務での位置」で選びます。', to: 'result', view: 'transfer', words: '合わない 1行 並び 違う 交流 ずれる こうむ' },
+    { id: 'verify', q: '正しく貼れたか確かめるには', a: '「4 結果・書き出し」の「校務に貼ったあとの照らし合わせ」を開き、校務の表をコピーして貼ります。違う所があれば、生徒の名前で出ます。', to: 'result', view: 'transfer', words: '確認 点検 間違い 照合 てらしあわせ かくにん しょうごう' },
+    { id: 'columns', q: '評定だけ、または観点だけをコピーできますか', a: '「4 結果・書き出し」の「コピーする列」で、いらない列の✓を外します。', to: 'result', view: 'transfer', words: '一部 列 選ぶ 転記 ひょうてい かんてん れつ' },
+    { id: 'print', q: '成績の一覧を印刷するには', a: '「4 結果・書き出し」の「成績一覧(印刷用)」を開き、印刷のボタンを押します。A4の縦で、クラスごとに分かれます。', to: 'result', view: 'list', words: 'プリント 紙 pdf 一覧表 いんさつ いちらん' },
+    { id: 'sheet', q: '1人の生徒の、評価の理由を見せるには', a: '「4 結果・書き出し」の「1人分の内訳」で生徒を選びます。どの点からその評価になったかが1枚で出て、印刷もできます。', to: 'result', view: 'sheet', words: '説明 保護者 面談 個票 根拠 うちわけ めんだん ほごしゃ' },
+    { id: 'csv', q: 'Excel で使えるファイルに書き出すには', a: '「4 結果・書き出し」の「一覧を CSV で書き出す」で保存します。Excel で開けます。', to: 'result', view: 'transfer', words: 'エクセル 出力 csv ダウンロード 書き出し しゅつりょく かきだし' }
+  ] },
+  { title: '保存・データ', list: [
+    { id: 'save', q: '保存はどうすればよいですか', a: '入れた内容は、使っているブラウザに自動で残ります。ただし、ブラウザの履歴やデータを消すと一緒に消えます。区切りごとに、右上の「ファイルに保存」を押してください。', to: 'data', words: '自動保存 残す 終わる 閉じる ほぞん おわる' },
+    { id: 'other-pc', q: '別のパソコンで続きをするには', a: '今のパソコンで「ファイルに保存」を押し、できた .seiseki のファイルを別のパソコンに移します。そこでこのアプリを開き、右上の「ファイルを開く」で選びます。', words: '持ち運び usb 家 職員室 移す 引き継ぎ pc べつのぱそこん うつす' },
+    { id: 'undo', q: 'まちがえて消した・変えたものを戻すには', a: '直後なら、画面の上に出る「元に戻す」を押します。あとで気づいたときは、「データと控え」の「前の状態に戻す」を開き、日時を選びます。', to: 'data', words: '取り消し 間違えた 得点 名簿 復元 元に戻す 削除 消えた 失敗 もどす けした とりけし ふくげん' },
+    { id: 'lost', q: '前に入れた成績が見当たりません', a: '「データと控え」の「年度・学年ごとのデータ」に、別のデータとして残っていないか確かめてください。なければ、保存したファイルを「ファイルを開く」で開きます。別のパソコンや別のブラウザで入れた内容は、ファイルがないと出ません。', to: 'data', words: '消えた なくなった 開けない 見つからない データ きえた なくなった' },
+    { id: 'new-data', q: '別の学年や教科の成績も付けるには', a: '「データと控え」の「別の学年・教科のデータを作る(設定だけ写す)」を押します。今のデータは一覧に残り、「開く」でいつでも切り替えられます。', to: 'data', words: '複数 切り替え 追加 2年 3年 べつのがくねん きりかえ' },
+    { id: 'new-year', q: '新しい年度に使うには', a: '「データと控え」の「新しい年度のデータを作る(設定と名簿だけ写す)」を押し、上の「年度」と「学年」を直して、新しい名簿を読み込みます。前の年度のデータは残ります。', to: 'data', words: '来年度 4月 進級 クラス替え ねんど らいねんど' },
+    { id: 'merge', q: '何人かの先生で、クラスを分けて入れるには', a: '名簿とテストを入れたファイルを配り、それぞれの先生が担当の分を入れて「別名で保存」します。集めたファイルは、「データと控え」の「先生ごとのファイルを1つにまとめる」でまとめます。点が食い違う所は、どちらを使うか選びます。', to: 'data', words: '共有 分担 同時 合わせる 結合 複数の先生 きょうゆう ぶんたん まとめる' },
+    { id: 'password', q: 'ファイルにパスワードを付けるには', a: '「ファイルに保存」を初めて押したときに選べます。あとから付けるとき、変えるとき、外すときは「別名で保存」を押します。守られるのは保存したファイルだけです。', words: '暗号化 鍵 ロック 変更 外す ぱすわーど あんごう' },
+    { id: 'forgot', q: 'パスワードを忘れました', a: 'パスワードを忘れたファイルは、作った人にも開けません。入力したパソコンのブラウザに内容が残っていれば、そこで開いて「別名で保存」を押すと、新しいパスワードで保存し直せます。', to: 'data', words: '開けない 分からない 思い出せない ぱすわーど わすれた' },
+    { id: 'shared-pc', q: '共用のパソコンに成績を残さないためには', a: ['右上の「ファイルに保存」を押し、ファイルができたことを確かめる', '「データと控え」の「すべて消して最初から」を押す', 'このタブを閉じる'], to: 'data', words: '削除 消す 個人情報 履歴 きょうよう けす さくじょ' }
+  ] }
+];
+
+/* ---------- 検索 ---------- */
+let helpText = ''; /* 検索の欄に打った言葉 */
+const QA_NEAR = 5; /* 言葉がそろわないときに出す、近い質問の数 */
+/* 全角と半角、大文字と小文字、カタカナとひらがなの違いを無視する */
+const searchText = t => plainText(t).toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const answerText = x => [x.a, x.after || ''].flat().join(' ');
+const QA_LIST = QA.flatMap(c => c.list).map(x => ({ x, fields: [x.q, x.words, answerText(x)].map(searchText) }));
+/* すべての言葉が入っている質問を、質問の文・言いかえ・答えの順に並べる。
+   1つもなければ、文で打たれたとみて、漢字やカタカナの言葉だけを取り出し、多く重なる質問を near として返す */
+function searchQa(text) {
+  const words = text.normalize('NFKC').split(/\s+/).map(searchText).filter(Boolean);
+  const place = ({ fields }) => Math.max(...words.map(w => fields.findIndex(f => f.includes(w)))), all = QA_LIST.filter(({ fields }) => words.every(w => fields.some(f => f.includes(w))));
+  if (all.length) return { list: all.sort((a, b) => place(a) - place(b)).map(i => i.x), near: false };
+  const parts = uniq((text.normalize('NFKC').match(/[\p{Script=Han}々]+|[ァ-ヶー]+|[a-z]{2,}/giu) || []).map(searchText));
+  const score = new Map();
+  for (const p of parts) {
+    const hit = QA_LIST.filter(({ fields }) => fields.some(f => f.includes(p)));
+    /* 長い言葉と、少ない質問にだけ出る言葉を重く見る。質問と言いかえにあれば2倍 */
+    for (const i of hit) score.set(i, (score.get(i) || 0) + p.length ** 2 / hit.length * (i.fields[2].includes(p) && !i.fields[0].includes(p) && !i.fields[1].includes(p) ? 1 : 2));
+  }
+  return { list: [...score].sort((a, b) => b[1] - a[1]).slice(0, QA_NEAR).map(([i]) => i.x), near: true };
+}
+
+/* ---------- 画面 ---------- */
+function qaItem(x, open = false) {
+  const body = Array.isArray(x.a) ? `<ol>${x.a.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : `<p>${esc(x.a)}</p>`;
+  const key = 'qa-' + x.id;
+  return `<details class="qa" data-fold="${key}"${folds[key] ?? open ? ' open' : ''}><summary>${esc(x.q)}</summary>${body}${x.after ? `<p>${esc(x.after)}</p>` : ''}${x.to ? `<p><button data-act="helpGo" data-id="${x.id}">${tabName(x.to)}へ</button></p>` : ''}</details>`;
+}
+function qaResults() {
+  const text = helpText.trim();
+  if (!text) {
+    const part = list => `<div>${list.map(c => `<section><h3>${c.title}</h3>${c.list.map(x => qaItem(x)).join('')}</section>`).join('')}</div>`;
+    return `<div class="sheet">${part(QA.slice(0, 4))}${part(QA.slice(4))}</div>`;
+  }
+  const { list, near } = searchQa(text), all = '<button data-act="helpAll">すべての質問を出す</button>';
+  if (!list.length) return `<p role="status">「${esc(text)}」に合う質問はありません。「欠席」「保存」のような短い言葉で探してください。</p><p>${all}</p>`;
+  return `<p role="status">${near ? `「${esc(text)}」にぴったり合う質問はありません。近い質問を出しています。` : `「${esc(text)}」に合う質問 ${list.length}件`} ${all}</p>${list.map(x => qaItem(x, list.length === 1)).join('')}`;
+}
+function viewHelp() {
+  return `<section id="help"><h2>使い方Q&amp;A</h2>
+<p><label>言葉で探す <input type="search" id="qaSearch" value="${esc(helpText)}" size="32" placeholder="例: 欠席、貼り付け" autocomplete="off"></label> <span class="note">質問を押すと、答えが開きます。</span></p>
+<div id="qaList">${qaResults()}</div></section>`;
+}
+
+/* ---------- 操作 ---------- */
+/* 打つたびに一覧だけを書き直す。日本語の変換が終わるまでは待つ */
+function helpTyped(e) {
+  if (e.target.id !== 'qaSearch' || e.isComposing) return;
+  helpText = e.target.value; $('#qaList').innerHTML = qaResults();
+}
+document.addEventListener('input', helpTyped);
+document.addEventListener('compositionend', helpTyped);
+const focusSearch = () => setTimeout(() => { const e = $('#qaSearch'); if (e) e.focus(); }, 0);
+const helpClicks = {
+  helpAll: () => { helpText = ''; focusSearch(); },
+  helpGo: el => {
+    const { x } = QA_LIST.find(i => i.x.id === el.dataset.id);
+    goTab(x.to); if (x.view) resultView = x.view;
+    scrollTo(0, 0);
+  }
+};
+
 /* 押したとき・選んだときの操作を1つの表に集める */
 const GUARDED = { impRun: '名簿の取り込み', impLater: '名簿の取り込み', stDel: '生徒の削除', classDel: 'クラスの削除', itemDel: '評価項目の削除', itemCopy: '項目を写す操作', scRun: '採点結果の取り込み', vpDel: '観点の削除', exRange: 'まとめて「免」にする操作', resetPoints: '基準点を自動に戻す操作', trialApply: '基準の変更', lsDel: '授業の日の削除', atRange: 'まとめて出欠を入れる操作', mgRun: 'ファイルをまとめる操作' };
 
@@ -4019,7 +4164,8 @@ const clickActions = {
   ...titleClicks,
   ...attendClicks,
   ...reportClicks,
-  ...mergeClicks
+  ...mergeClicks,
+  ...helpClicks
 };
 
 /* 画面全体のクリック・入力・キー・貼り付けを受け取り、操作の表へ渡す */
